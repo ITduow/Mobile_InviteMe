@@ -1,0 +1,129 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:invite_me/core/error/app_exception.dart';
+import 'package:invite_me/core/error/app_failure.dart';
+import 'package:invite_me/core/storage/secure_storage_service.dart';
+import 'package:invite_me/features/auth/data/datasources/auth_remote_datasource.dart';
+import 'package:invite_me/features/auth/data/models/auth_session_dto.dart';
+import 'package:invite_me/features/auth/data/models/login_request_dto.dart';
+import 'package:invite_me/features/auth/data/repositories/auth_repository_impl.dart';
+
+class _InMemorySecureStorage implements SecureStorageService {
+  String? accessToken;
+  String? refreshToken;
+
+  @override
+  Future<String?> getAccessToken() async => accessToken;
+
+  @override
+  Future<String?> getRefreshToken() async => refreshToken;
+
+  @override
+  Future<void> saveTokens({
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    this.accessToken = accessToken;
+    this.refreshToken = refreshToken;
+  }
+
+  @override
+  Future<void> clearTokens() async {
+    accessToken = null;
+    refreshToken = null;
+  }
+}
+
+class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
+  AuthSessionDto? loginResult;
+  AuthUserDto? currentUserResult;
+  Object? errorToThrow;
+  bool failLogout = false;
+
+  @override
+  Future<AuthSessionDto> login(LoginRequestDto request) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    return loginResult!;
+  }
+
+  @override
+  Future<AuthUserDto> getCurrentUser() async {
+    if (errorToThrow != null) throw errorToThrow!;
+    return currentUserResult!;
+  }
+
+  @override
+  Future<void> logout() async {
+    if (failLogout) throw const NetworkException();
+  }
+}
+
+void main() {
+  late _InMemorySecureStorage storage;
+  late _FakeAuthRemoteDataSource remote;
+  late AuthRepositoryImpl repository;
+
+  setUp(() {
+    storage = _InMemorySecureStorage();
+    remote = _FakeAuthRemoteDataSource();
+    repository = AuthRepositoryImpl(
+      remoteDataSource: remote,
+      secureStorage: storage,
+    );
+  });
+
+  group('AuthRepositoryImpl', () {
+    test('login persists tokens and returns AuthSession', () async {
+      remote.loginResult = const AuthSessionDto(
+        user: AuthUserDto(
+          id: 'u1',
+          email: 'alice@inviteme.app',
+          fullName: 'Alice',
+        ),
+        accessToken: 'acc_123',
+        refreshToken: 'ref_456',
+      );
+
+      final session = await repository.login(
+        email: 'alice@inviteme.app',
+        password: 'password123',
+      );
+
+      expect(session.user.email, 'alice@inviteme.app');
+      expect(storage.accessToken, 'acc_123');
+      expect(storage.refreshToken, 'ref_456');
+    });
+
+    test('login maps data exception to AppFailure', () async {
+      remote.errorToThrow = const UnauthorizedException('Sai mật khẩu');
+
+      await expectLater(
+        repository.login(email: 'alice@inviteme.app', password: 'wrong'),
+        throwsA(isA<UnauthorizedFailure>()),
+      );
+    });
+
+    test('restoreSession clears tokens and returns null when 401', () async {
+      await storage.saveTokens(
+        accessToken: 'expired',
+        refreshToken: 'expired_ref',
+      );
+      remote.errorToThrow = const UnauthorizedException();
+
+      final session = await repository.restoreSession();
+
+      expect(session, isNull);
+      expect(storage.accessToken, isNull);
+      expect(storage.refreshToken, isNull);
+    });
+
+    test('logout still clears local tokens even if remote call fails', () async {
+      await storage.saveTokens(accessToken: 'acc', refreshToken: 'ref');
+      remote.failLogout = true;
+
+      await repository.logout();
+
+      expect(storage.accessToken, isNull);
+      expect(storage.refreshToken, isNull);
+    });
+  });
+}
