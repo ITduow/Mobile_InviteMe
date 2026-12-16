@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # InviteME (Flutter)
 
 Ứng dụng di động InviteME được xây dựng theo **Feature-first Clean Architecture** kết hợp **Riverpod**, **GoRouter**, **Dio** và cấu hình đa môi trường **Flavors (`dev` / `staging` / `prod`)**.
@@ -60,3 +61,7 @@ flutter pub add riverpod_annotation freezed_annotation json_annotation
 flutter pub add -d build_runner riverpod_generator freezed json_serializable riverpod_lint custom_lint mocktail
 dart run build_runner watch --delete-conflicting-outputs
 ```
+=======
+# Mobile_InviteMe
+Mobile application for InviteMe wedding invitation and guest management platform.
+>>>>>>> ff1cfa0bc53c99ed75b1fdfcf3a5659e8c46b66c
