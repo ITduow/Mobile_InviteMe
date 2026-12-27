@@ -1,0 +1,236 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/router/route_names.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/utils/extensions/context_extensions.dart';
+import '../../../../shared/widgets/async_value_widget.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../domain/wedding_models.dart';
+import '../providers/wedding_providers.dart';
+
+class WeddingListScreen extends ConsumerWidget {
+  const WeddingListScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(authSessionProvider).valueOrNull;
+    final weddingsAsync = ref.watch(weddingsListProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Không gian điều hành tiệc'),
+        actions: [
+          IconButton(
+            tooltip: 'Ví thiệp khách mời',
+            icon: const Icon(Icons.qr_code_2_rounded),
+            onPressed: () => context.push(RoutePaths.guestWallet),
+          ),
+          IconButton(
+            tooltip: 'Đăng xuất',
+            icon: const Icon(Icons.logout_rounded),
+            onPressed: () => ref.read(authSessionProvider.notifier).logout(),
+          ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (session != null)
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              color: AppColors.brideSoft,
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    child: Text(
+                      (session.user.fullName.isNotEmpty
+                              ? session.user.fullName[0]
+                              : session.user.email[0])
+                          .toUpperCase(),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          session.user.fullName.isNotEmpty
+                              ? session.user.fullName
+                              : session.user.email,
+                          style: context.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Chủ tiệc & Đồng tổ chức dùng chung không gian vận hành trực tiếp.',
+                          style: context.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: AsyncValueWidget<List<WeddingSummary>>(
+              value: weddingsAsync,
+              onRetry: () => ref.invalidate(weddingsListProvider),
+              data: (weddings) {
+                if (weddings.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.celebration_outlined,
+                            size: 48,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            'Chưa có đám cưới nào',
+                            style: context.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            'Tạo đám cưới trên Web InviteMe hoặc nhận lời mời Đồng tổ chức từ Cô dâu / Chú rể.',
+                            textAlign: TextAlign.center,
+                            style: context.textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                ref.invalidate(weddingsListProvider),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Tải lại'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return RefreshIndicator(
+                  onRefresh: () async {
+                    ref.invalidate(weddingsListProvider);
+                    await ref.read(weddingsListProvider.future);
+                  },
+                  child: ListView.separated(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    itemCount: weddings.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (context, index) {
+                      final wedding = weddings[index];
+                      return Card(
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
+                          ),
+                          leading: CircleAvatar(
+                            backgroundColor: wedding.isOwner
+                                ? AppColors.brideSoft
+                                : AppColors.groomSoft,
+                            foregroundColor: wedding.isOwner
+                                ? AppColors.primary
+                                : AppColors.secondary,
+                            child: Icon(
+                              wedding.isOwner
+                                  ? Icons.favorite_rounded
+                                  : Icons.groups_rounded,
+                            ),
+                          ),
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  wedding.title,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.xs),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: wedding.isOwner
+                                      ? AppColors.brideSoft
+                                      : AppColors.groomSoft,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: wedding.isOwner
+                                        ? AppColors.brideBorder
+                                        : AppColors.groomBorder,
+                                  ),
+                                ),
+                                child: Text(
+                                  wedding.isOwner ? 'Chủ tiệc' : 'Đồng tổ chức',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: wedding.isOwner
+                                        ? AppColors.primary
+                                        : AppColors.secondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              [
+                                if (wedding.venueName != null &&
+                                    wedding.venueName!.isNotEmpty)
+                                  wedding.venueName!,
+                                if (wedding.mainEventAt != null &&
+                                    wedding.mainEventAt!.isNotEmpty)
+                                  wedding.mainEventAt!.split('T').first,
+                              ].isEmpty
+                                  ? 'Chạm để mở bảng vận hành tiệc'
+                                  : [
+                                      if (wedding.venueName != null &&
+                                          wedding.venueName!.isNotEmpty)
+                                        wedding.venueName!,
+                                      if (wedding.mainEventAt != null &&
+                                          wedding.mainEventAt!.isNotEmpty)
+                                        wedding.mainEventAt!.split('T').first,
+                                    ].join(' · '),
+                            ),
+                          ),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => context.push(
+                            RoutePaths.weddingOpsPath(wedding.id),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

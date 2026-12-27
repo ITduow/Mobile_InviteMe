@@ -7,7 +7,10 @@ import '../../features/auth/domain/entities/auth_session.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
-import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/guest/presentation/screens/guest_invitation_shell_screen.dart';
+import '../../features/guest/presentation/screens/guest_wallet_screen.dart';
+import '../../features/ops/presentation/screens/wedding_ops_shell_screen.dart';
+import '../../features/weddings/presentation/screens/wedding_list_screen.dart';
 import 'route_names.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -29,6 +32,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final authState = authListenable.value;
       final location = state.matchedLocation;
+
+      // Guest wallet & invitation routes are always public (no login required).
+      final isPublicGuestRoute = location == RoutePaths.guestWallet ||
+          location.startsWith('${RoutePaths.guestWallet}/');
+      if (isPublicGuestRoute) {
+        return null;
+      }
 
       if (authState.isLoading || authState.hasError) {
         return location == RoutePaths.splash ? null : RoutePaths.splash;
@@ -60,9 +70,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const LoginScreen(),
       ),
       GoRoute(
+        path: RoutePaths.guestWallet,
+        name: RouteNames.guestWallet,
+        builder: (context, state) => const GuestWalletScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.guestInvite,
+        name: RouteNames.guestInvite,
+        builder: (context, state) => GuestInvitationShellScreen(
+          token: state.pathParameters['token'] ?? '',
+        ),
+      ),
+      GoRoute(
         path: RoutePaths.home,
         name: RouteNames.home,
-        builder: (context, state) => const HomeScreen(),
+        builder: (context, state) => const WeddingListScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.weddingOps,
+        name: RouteNames.weddingOps,
+        builder: (context, state) => WeddingOpsShellScreen(
+          weddingId: state.pathParameters['weddingId'] ?? '',
+        ),
       ),
     ],
     errorBuilder: (context, state) => Scaffold(

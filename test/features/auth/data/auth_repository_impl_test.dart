@@ -51,8 +51,11 @@ class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
     return currentUserResult!;
   }
 
+  String? loggedOutRefreshToken;
+
   @override
-  Future<void> logout() async {
+  Future<void> logout([String? refreshToken]) async {
+    loggedOutRefreshToken = refreshToken;
     if (failLogout) throw const NetworkException();
   }
 }

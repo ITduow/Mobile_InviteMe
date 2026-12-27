@@ -12,7 +12,11 @@ final class AuthUserDto {
     return AuthUserDto(
       id: (json['id'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
-      fullName: (json['fullName'] ?? json['full_name'] ?? json['name'] ?? '')
+      fullName: (json['displayName'] ??
+              json['fullName'] ??
+              json['full_name'] ??
+              json['name'] ??
+              '')
           .toString(),
     );
   }
