@@ -72,3 +72,13 @@ final guestSeatingMapProvider = FutureProvider.autoDispose
     .family<GuestSeatingMapResponse, String>((ref, token) async {
   return ref.watch(guestRepositoryProvider).getSeatingMap(token);
 });
+
+final guestGiftPageProvider = FutureProvider.autoDispose
+    .family<GuestGiftPageData, String>((ref, token) async {
+  return ref.watch(guestRepositoryProvider).getGiftPage(token);
+});
+
+final guestWishesProvider = FutureProvider.autoDispose
+    .family<List<GuestStoryWish>, String>((ref, slug) async {
+  return ref.watch(guestRepositoryProvider).listWishes(slug);
+});

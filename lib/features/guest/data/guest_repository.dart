@@ -25,6 +25,7 @@ final class GuestRepository {
   );
 
   Future<GuestInvitationDetail> getInvitation(String token) async {
+    final cacheKey = '${StorageKeys.guestDetailCachePrefix}$token';
     try {
       final response = await _dio.get<Object?>(
         ApiEndpoints.guestInvitation(token),
@@ -33,13 +34,27 @@ final class GuestRepository {
       final map = response.data is Map<String, dynamic>
           ? response.data as Map<String, dynamic>
           : <String, dynamic>{};
-      return GuestInvitationDetail.fromJson(token, map);
+      final detail = GuestInvitationDetail.fromJson(token, map);
+      await _localStorage?.setString(cacheKey, jsonEncode(detail.toJson()));
+      return detail;
     } catch (error) {
+      final cachedRaw = _localStorage?.getString(cacheKey);
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(cachedRaw);
+          if (decoded is Map<String, dynamic>) {
+            return GuestInvitationDetail.fromJson(token, decoded);
+          }
+        } catch (_) {
+          // Fall through to mapped network error.
+        }
+      }
       throw ErrorMapper.map(error);
     }
   }
 
   Future<Uint8List> getQrPngBytes(String token) async {
+    final cacheKey = '${StorageKeys.guestQrCachePrefix}$token';
     try {
       final response = await _dio.get<List<int>>(
         ApiEndpoints.guestQrPng(token),
@@ -48,8 +63,20 @@ final class GuestRepository {
           extra: const {AuthInterceptor.skipAuthKey: true},
         ),
       );
-      return Uint8List.fromList(response.data ?? const <int>[]);
+      final bytes = Uint8List.fromList(response.data ?? const <int>[]);
+      if (bytes.isNotEmpty) {
+        await _localStorage?.setString(cacheKey, base64Encode(bytes));
+      }
+      return bytes;
     } catch (error) {
+      final cachedB64 = _localStorage?.getString(cacheKey);
+      if (cachedB64 != null && cachedB64.isNotEmpty) {
+        try {
+          return base64Decode(cachedB64);
+        } catch (_) {
+          // Fall through to mapped error.
+        }
+      }
       throw ErrorMapper.map(error);
     }
   }
@@ -80,8 +107,8 @@ final class GuestRepository {
     try {
       final body = <String, dynamic>{
         'expectedVersion': expectedVersion,
-        'status': status,
-        'partySize': status == 'DECLINED' ? 0 : partySize,
+        'decision': status,
+        'partySize': status == 'DECLINED' ? null : partySize,
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       };
       final response = isUpdate
@@ -114,6 +141,109 @@ final class GuestRepository {
           ? response.data as Map<String, dynamic>
           : <String, dynamic>{};
       return GuestSeatingMapResponse.fromJson(map);
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<GuestGiftPageData> getGiftPage(String token) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.guestGifts(token),
+        options: _publicOptions,
+      );
+      final map = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : <String, dynamic>{};
+      return GuestGiftPageData.fromJson(map);
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<GuestGiftEntry> createGuestGift({
+    required String token,
+    required int amount,
+    String? accountId,
+    String? message,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.guestGifts(token),
+        data: {
+          'amount': amount,
+          if (accountId != null && accountId.isNotEmpty) 'accountId': accountId,
+          if (message != null && message.trim().isNotEmpty)
+            'message': message.trim(),
+        },
+        options: Options(
+          extra: const {AuthInterceptor.skipAuthKey: true},
+          headers: {
+            'Idempotency-Key':
+                'mobile_gift_${DateTime.now().millisecondsSinceEpoch}',
+          },
+        ),
+      );
+      return GuestGiftEntry.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<void> claimGuestGift({
+    required String token,
+    required String giftId,
+  }) async {
+    try {
+      await _dio.post<Object?>(
+        ApiEndpoints.guestGiftClaim(token, giftId),
+        options: _publicOptions,
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<List<GuestStoryWish>> listWishes(String slug) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.publicWishes(slug),
+        options: _publicOptions,
+      );
+      final list =
+          response.data is List ? response.data as List : const <dynamic>[];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(GuestStoryWish.fromJson)
+          .toList();
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<GuestStoryWish> addWish({
+    required String slug,
+    required String name,
+    required String message,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.publicWishes(slug),
+        data: {
+          'name': name.trim(),
+          'message': message.trim(),
+        },
+        options: _publicOptions,
+      );
+      return GuestStoryWish.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
     } catch (error) {
       throw ErrorMapper.map(error);
     }

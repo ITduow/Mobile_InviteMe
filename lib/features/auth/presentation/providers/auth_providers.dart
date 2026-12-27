@@ -84,4 +84,16 @@ final class LoginController extends AutoDisposeAsyncNotifier<void> {
     state = result;
     return !result.hasError;
   }
+
+  Future<bool> submitGoogle(String idToken) async {
+    state = const AsyncLoading();
+    final result = await AsyncValue.guard(() async {
+      final repository = ref.read(authRepositoryProvider);
+      final session = await repository.loginWithGoogle(idToken: idToken);
+      ref.read(authSessionProvider.notifier).setSession(session);
+    });
+
+    state = result;
+    return !result.hasError;
+  }
 }

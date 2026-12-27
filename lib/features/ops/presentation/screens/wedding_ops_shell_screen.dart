@@ -11,6 +11,8 @@ import '../../../weddings/domain/wedding_models.dart';
 import '../../../weddings/presentation/providers/wedding_providers.dart';
 import '../../domain/ops_models.dart';
 import '../providers/ops_providers.dart';
+import '../widgets/ops_gift_reconciliation_section.dart';
+import '../widgets/ops_owner_tools_section.dart';
 
 class WeddingOpsShellScreen extends ConsumerStatefulWidget {
   const WeddingOpsShellScreen({
@@ -145,6 +147,7 @@ class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
                   OpsTab.seating => _LiveSeatingTab(
                       weddingId: widget.weddingId,
                       receptionId: activeReceptionId,
+                      access: access,
                     ),
                   OpsTab.gifts => _GiftDeskTab(
                       weddingId: widget.weddingId,
@@ -386,6 +389,36 @@ class _CheckInTabState extends ConsumerState<_CheckInTab> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  if (_lookupResult!.places.isNotEmpty &&
+                      _lookupResult!.places.every((p) => p.checkedIn)) ...[
+                    const SizedBox(height: 6),
+                    const _AlertBanner(
+                      color: AppColors.warning,
+                      icon: Icons.warning_amber_rounded,
+                      message:
+                          'Cảnh báo quét trùng: Tất cả thành viên trong vé này đã check-in trước đó.',
+                    ),
+                  ],
+                  if (_lookupResult!.places
+                      .any((p) => p.rsvpStatus == 'DECLINED')) ...[
+                    const SizedBox(height: 6),
+                    const _AlertBanner(
+                      color: AppColors.error,
+                      icon: Icons.cancel_outlined,
+                      message:
+                          'Có thành viên đã báo KHÔNG ĐI RSVP. Kiểm tra ghế trống hoặc ghi nhận tại tab Vãng lai.',
+                    ),
+                  ],
+                  if (_lookupResult!.places
+                      .any((p) => p.eligible && p.tableName == null)) ...[
+                    const SizedBox(height: 6),
+                    const _AlertBanner(
+                      color: AppColors.secondary,
+                      icon: Icons.event_seat_outlined,
+                      message:
+                          'Khách chưa được xếp bàn — sau khi check-in hãy mở tab Sơ đồ để xếp ghế nhanh.',
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.sm),
                   ..._lookupResult!.places.map((p) {
                     final checked = _selectedPlaceIds.contains(p.placeId);
@@ -697,6 +730,108 @@ class _WalkInAndReserveTabState extends ConsumerState<_WalkInAndReserveTab> {
     }
   }
 
+  Future<void> _promptAssignTable(
+    OpsArrivalItem item,
+    OpsArrivalPage page,
+  ) async {
+    final openReserves = page.reserveTables.where((t) => t.isOpen).toList();
+    final options = <({String id, String label})>[
+      ...page.mainTables.map(
+        (t) => (
+          id: t.id,
+          label:
+              '${t.name} (trống ${t.freeSeats}/${t.capacity}${t.declinedOccupied > 0 ? ', ${t.declinedOccupied} ghế từ chối' : ''})',
+        ),
+      ),
+      ...openReserves.map(
+        (t) => (
+          id: t.id,
+          label: '${t.name} · Dự phòng (${t.occupied}/${t.capacity})',
+        ),
+      ),
+    ];
+    if (options.isEmpty) {
+      context.showSnackBar(
+        'Chưa có bàn khả dụng. Hãy mở bàn dự phòng trước.',
+        isError: true,
+      );
+      return;
+    }
+
+    var selectedId = options.first.id;
+    var releaseDeclined = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: Text('Xếp bàn cho ${item.guestName}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: selectedId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Chọn bàn'),
+                items: options
+                    .map(
+                      (o) => DropdownMenuItem(
+                        value: o.id,
+                        child: Text(o.label, overflow: TextOverflow.ellipsis),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDialog(() => selectedId = v);
+                },
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: releaseDeclined,
+                title: const Text('Giải phóng ghế khách từ chối nếu cần'),
+                onChanged: (v) =>
+                    setDialog(() => releaseDeclined = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Xếp vào bàn'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+
+    setState(() => _submitting = true);
+    try {
+      await ref.read(opsRepositoryProvider).assignArrivalTable(
+            weddingId: widget.weddingId,
+            receptionId: widget.receptionId,
+            arrivalId: item.id,
+            expectedVersion: item.version,
+            tableId: selectedId,
+            releaseDeclinedSeats: releaseDeclined,
+          );
+      _refreshAll();
+      if (mounted) {
+        context.showSnackBar('Đã xếp bàn cho ${item.guestName}.');
+      }
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final key = (weddingId: widget.weddingId, receptionId: widget.receptionId);
@@ -939,14 +1074,17 @@ class _WalkInAndReserveTabState extends ConsumerState<_WalkInAndReserveTab> {
                             ? 'Đã xếp ghế ${item.seatNumbers.join(", ")}'
                             : 'Đang chờ xếp chỗ',
                       ),
-                      trailing: Icon(
-                        item.status == 'SEATED'
-                            ? Icons.check_circle_rounded
-                            : Icons.hourglass_top_rounded,
-                        color: item.status == 'SEATED'
-                            ? AppColors.success
-                            : AppColors.warning,
-                      ),
+                      trailing: item.status == 'SEATED'
+                          ? const Icon(
+                              Icons.check_circle_rounded,
+                              color: AppColors.success,
+                            )
+                          : FilledButton.tonal(
+                              onPressed: _submitting
+                                  ? null
+                                  : () => _promptAssignTable(item, page),
+                              child: const Text('Xếp bàn'),
+                            ),
                     ),
                   ),
                 ),
@@ -966,10 +1104,12 @@ class _LiveSeatingTab extends ConsumerStatefulWidget {
   const _LiveSeatingTab({
     required this.weddingId,
     required this.receptionId,
+    required this.access,
   });
 
   final String weddingId;
   final String? receptionId;
+  final WeddingAccess access;
 
   @override
   ConsumerState<_LiveSeatingTab> createState() => _LiveSeatingTabState();
@@ -977,6 +1117,215 @@ class _LiveSeatingTab extends ConsumerStatefulWidget {
 
 class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
   String _query = '';
+  String _filter = 'ALL';
+  bool _busy = false;
+
+  void _refresh() {
+    ref.invalidate(
+      opsSeatingPlanProvider(
+        (weddingId: widget.weddingId, receptionId: widget.receptionId),
+      ),
+    );
+  }
+
+  Future<void> _promptSwapPlaces(OpsSeatingPlan plan) async {
+    final seated = <({String placeId, String label})>[];
+    for (final t in plan.tables) {
+      for (final g in t.guests) {
+        if (g.placeId != null && !g.isWalkIn) {
+          seated.add((
+            placeId: g.placeId!,
+            label: '${t.name} #${g.seatNumber} · ${g.name}',
+          ));
+        }
+      }
+    }
+    if (seated.length < 2) {
+      context.showSnackBar(
+        'Cần ít nhất 2 khách đã xếp ghế để đổi chỗ.',
+        isError: true,
+      );
+      return;
+    }
+
+    var firstId = seated[0].placeId;
+    var secondId = seated[1].placeId;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Đổi chỗ 2 khách'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: firstId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Khách thứ nhất'),
+                items: seated
+                    .map(
+                      (s) => DropdownMenuItem(
+                        value: s.placeId,
+                        child: Text(s.label, overflow: TextOverflow.ellipsis),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDialog(() => firstId = v);
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<String>(
+                initialValue: secondId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Khách thứ hai'),
+                items: seated
+                    .map(
+                      (s) => DropdownMenuItem(
+                        value: s.placeId,
+                        child: Text(s.label, overflow: TextOverflow.ellipsis),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDialog(() => secondId = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: firstId == secondId
+                  ? null
+                  : () => Navigator.of(ctx).pop(true),
+              child: const Text('Đổi chỗ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || firstId == secondId) return;
+
+    setState(() => _busy = true);
+    try {
+      await ref.read(opsRepositoryProvider).swapPlaces(
+            weddingId: widget.weddingId,
+            receptionId: widget.receptionId,
+            expectedVersion: plan.version,
+            firstPlaceId: firstId,
+            secondPlaceId: secondId,
+          );
+      _refresh();
+      if (mounted) context.showSnackBar('Đã đổi chỗ thành công!');
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _promptMergeTables(OpsSeatingPlan plan) async {
+    if (plan.tables.length < 2) {
+      context.showSnackBar('Cần ít nhất 2 bàn để gộp.', isError: true);
+      return;
+    }
+    var sourceId = plan.tables.first.id;
+    var targetId = plan.tables[1].id;
+    var arrivedOnly = false;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Gộp bàn vắng'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: sourceId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Bàn chuyển đi'),
+                items: plan.tables
+                    .map(
+                      (t) => DropdownMenuItem(
+                        value: t.id,
+                        child: Text(
+                          '${t.name} (đến ${t.arrivedCount}/${t.assignedCount})',
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDialog(() => sourceId = v);
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<String>(
+                initialValue: targetId,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Bàn nhận khách'),
+                items: plan.tables
+                    .map(
+                      (t) => DropdownMenuItem(
+                        value: t.id,
+                        child: Text(
+                          '${t.name} (${t.assignedCount}/${t.capacity} ghế)',
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setDialog(() => targetId = v);
+                },
+              ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                value: arrivedOnly,
+                title: const Text('Chỉ gộp khách đã check-in'),
+                onChanged: (v) => setDialog(() => arrivedOnly = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: sourceId == targetId
+                  ? null
+                  : () => Navigator.of(ctx).pop(true),
+              child: const Text('Gộp bàn'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || sourceId == targetId) return;
+
+    setState(() => _busy = true);
+    try {
+      await ref.read(opsRepositoryProvider).mergeTables(
+            weddingId: widget.weddingId,
+            receptionId: widget.receptionId,
+            expectedVersion: plan.version,
+            sourceTableId: sourceId,
+            targetTableId: targetId,
+            arrivedOnly: arrivedOnly,
+          );
+      _refresh();
+      if (mounted) context.showSnackBar('Đã gộp bàn thành công!');
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -985,20 +1334,26 @@ class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
 
     return AsyncValueWidget<OpsSeatingPlan>(
       value: planAsync,
-      onRetry: () => ref.invalidate(opsSeatingPlanProvider(key)),
+      onRetry: _refresh,
       data: (plan) {
         final q = _query.trim().toLowerCase();
-        final filtered = q.isEmpty
-            ? plan.tables
-            : plan.tables.where((t) {
-                if (t.name.toLowerCase().contains(q)) return true;
-                return t.guests.any((g) => g.name.toLowerCase().contains(q));
-              }).toList();
+        final filtered = plan.tables.where((t) {
+          if (_filter == 'READY' && !t.isReady) return false;
+          if (_filter == 'SPARSE' &&
+              !(t.assignedCount > 0 && t.arrivedCount * 2 < t.assignedCount)) {
+            return false;
+          }
+          if (_filter == 'RESERVE' && !t.isReserve) return false;
+          if (q.isEmpty) return true;
+          if (t.name.toLowerCase().contains(q)) return true;
+          return t.guests.any((g) => g.name.toLowerCase().contains(q));
+        }).toList();
         final readyCount = plan.tables.where((t) => t.isReady).length;
+        final canEdit = widget.access.can(WeddingPermissions.seatingEdit);
 
         return RefreshIndicator(
           onRefresh: () async {
-            ref.invalidate(opsSeatingPlanProvider(key));
+            _refresh();
             await ref.read(opsSeatingPlanProvider(key).future);
           },
           child: ListView(
@@ -1026,7 +1381,84 @@ class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
                     ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
+              if (canEdit) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _promptSwapPlaces(plan),
+                        icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                        label: const Text('Đổi chỗ'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed:
+                            _busy ? null : () => _promptMergeTables(plan),
+                        icon: const Icon(Icons.merge_rounded, size: 18),
+                        label: const Text('Gộp bàn'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (plan.unseatedArrived.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Card(
+                  color: AppColors.brideSoft,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Cảnh báo: ${plan.unseatedArrived.length} khách đã check-in chưa có ghế',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.warning,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: plan.unseatedArrived
+                              .map((u) => Chip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(u.name),
+                                  ))
+                              .toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.sm),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final entry in const [
+                      ('ALL', 'Tất cả'),
+                      ('READY', 'Đủ mâm'),
+                      ('SPARSE', 'Trống >50%'),
+                      ('RESERVE', 'Dự phòng'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text(entry.$2),
+                          selected: _filter == entry.$1,
+                          onSelected: (_) => setState(() => _filter = entry.$1),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               TextField(
                 onChanged: (v) => setState(() => _query = v),
                 decoration: const InputDecoration(
@@ -1159,6 +1591,7 @@ class _GiftDeskTab extends ConsumerStatefulWidget {
 class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
   final _giverController = TextEditingController();
   final _amountController = TextEditingController();
+  final _itemNameController = TextEditingController();
   final _noteController = TextEditingController();
   String _method = 'CASH';
   bool _saving = false;
@@ -1170,6 +1603,7 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
   void dispose() {
     _giverController.dispose();
     _amountController.dispose();
+    _itemNameController.dispose();
     _noteController.dispose();
     super.dispose();
   }
@@ -1178,10 +1612,15 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
     final giver = _giverController.text.trim();
     final digits = _amountController.text.replaceAll(RegExp(r'[^0-9]'), '');
     final amount = int.tryParse(digits) ?? 0;
+    final itemName = _itemNameController.text.trim();
 
-    if (giver.isEmpty || amount <= 0) {
+    if (giver.isEmpty ||
+        (_method == 'ITEM' && itemName.isEmpty) ||
+        (_method != 'ITEM' && amount <= 0)) {
       context.showSnackBar(
-        'Hãy nhập tên người mừng và số tiền hợp lệ.',
+        _method == 'ITEM'
+            ? 'Hãy nhập tên người mừng và tên quà hiện vật.'
+            : 'Hãy nhập tên người mừng và số tiền hợp lệ.',
         isError: true,
       );
       return;
@@ -1194,7 +1633,8 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
             receptionId: widget.receptionId,
             giverName: giver,
             method: _method,
-            amountVnd: amount,
+            amountVnd: _method == 'ITEM' ? null : amount,
+            itemName: _method == 'ITEM' ? itemName : null,
             note: _noteController.text,
           );
       setState(() {
@@ -1204,8 +1644,13 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
         );
         _giverController.clear();
         _amountController.clear();
+        _itemNameController.clear();
         _noteController.clear();
       });
+      if (widget.access.canViewGiftTotals) {
+        ref.invalidate(opsGiftSummaryProvider(widget.weddingId));
+        ref.invalidate(opsGiftListProvider(widget.weddingId));
+      }
       if (mounted) {
         context.showSnackBar('Đã ghi nhận mừng cưới của "$giver".');
       }
@@ -1220,8 +1665,6 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
   Widget build(BuildContext context) {
     final canRecord = widget.access.can(WeddingPermissions.giftRecord) ||
         widget.access.can(WeddingPermissions.giftEdit);
-    final sessionTotal =
-        _recentRecorded.fold<int>(0, (sum, e) => sum + e.amount);
 
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -1249,28 +1692,10 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
             ),
           )
         else
-          Card(
-            color: AppColors.brideSoft,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.account_balance_wallet_rounded,
-                    color: AppColors.primary,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'Phiên vừa ghi trên máy: ${_vndFmt.format(sessionTotal)} đ (${_recentRecorded.length} lượt)',
-                      style: context.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          OpsGiftReconciliationSection(
+            weddingId: widget.weddingId,
+            canEdit: widget.access.isOwner ||
+                widget.access.can(WeddingPermissions.giftEdit),
           ),
         if (canRecord) ...[
           const SizedBox(height: AppSpacing.md),
@@ -1299,34 +1724,44 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
                     segments: const [
                       ButtonSegment(value: 'CASH', label: Text('Tiền mặt')),
                       ButtonSegment(
-                        value: 'BANK_TRANSFER',
+                        value: 'TRANSFER',
                         label: Text('Chuyển khoản'),
                       ),
-                      ButtonSegment(value: 'OTHER', label: Text('Khác')),
+                      ButtonSegment(value: 'ITEM', label: Text('Hiện vật')),
                     ],
                     selected: {_method},
                     onSelectionChanged: (set) =>
                         setState(() => _method = set.first),
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  TextField(
-                    controller: _amountController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Số tiền (VNĐ)',
-                      prefixIcon: Icon(Icons.payments_outlined),
+                  if (_method == 'ITEM')
+                    TextField(
+                      controller: _itemNameController,
+                      decoration: const InputDecoration(
+                        labelText: 'Tên quà hiện vật (VD: 1 chỉ vàng)',
+                        prefixIcon: Icon(Icons.card_giftcard_outlined),
+                      ),
+                    )
+                  else ...[
+                    TextField(
+                      controller: _amountController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Số tiền (VNĐ)',
+                        prefixIcon: Icon(Icons.payments_outlined),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    children: [500000, 1000000, 2000000, 5000000].map((v) {
-                      return ActionChip(
-                        label: Text('${v ~/ 1000}k'),
-                        onPressed: () => _amountController.text = '$v',
-                      );
-                    }).toList(),
-                  ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      children: [500000, 1000000, 2000000, 5000000].map((v) {
+                        return ActionChip(
+                          label: Text('${v ~/ 1000}k'),
+                          onPressed: () => _amountController.text = '$v',
+                        );
+                      }).toList(),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.sm),
                   TextField(
                     controller: _noteController,
@@ -1515,6 +1950,11 @@ class _ControlAndNotificationsTabState
             ),
             const SizedBox(height: AppSpacing.md),
           ],
+          OpsOwnerToolsSection(
+            weddingId: widget.weddingId,
+            reception: widget.reception,
+            access: widget.access,
+          ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
@@ -1667,6 +2107,46 @@ class _TinyBadge extends StatelessWidget {
           fontWeight: FontWeight.w700,
           color: color,
         ),
+      ),
+    );
+  }
+}
+
+class _AlertBanner extends StatelessWidget {
+  const _AlertBanner({
+    required this.color,
+    required this.icon,
+    required this.message,
+  });
+
+  final Color color;
+  final IconData icon;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

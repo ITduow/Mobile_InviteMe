@@ -32,3 +32,43 @@ final opsNotificationsProvider = FutureProvider.autoDispose
     .family<List<OpsNotificationItem>, String>((ref, weddingId) {
   return ref.watch(opsRepositoryProvider).listNotifications(weddingId);
 });
+
+final opsRsvpRequestsProvider = FutureProvider.autoDispose
+    .family<List<OpsRsvpChangeRequest>, ({String weddingId, String? receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).listRsvpRequests(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
+final opsGiftSummaryProvider = FutureProvider.autoDispose
+    .family<OpsGiftSummary, String>((ref, weddingId) {
+  return ref.watch(opsRepositoryProvider).getGiftSummary(weddingId);
+});
+
+final opsGiftListProvider = FutureProvider.autoDispose
+    .family<List<OpsGiftRecord>, String>((ref, weddingId) {
+  return ref.watch(opsRepositoryProvider).listGifts(weddingId);
+});
+
+final opsUnmatchedTxProvider = FutureProvider.autoDispose
+    .family<List<OpsGiftTransaction>, String>((ref, weddingId) {
+  return ref.watch(opsRepositoryProvider).listUnmatchedTransactions(weddingId);
+});
+
+final opsPostReceptionSummaryProvider = FutureProvider.autoDispose
+    .family<OpsPostReceptionSummary, ({String weddingId, String receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).getPostReceptionSummary(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
+final opsCoHostsProvider = FutureProvider.autoDispose
+    .family<List<OpsCoHostMember>, String>((ref, weddingId) {
+  return ref.watch(opsRepositoryProvider).listCoHosts(weddingId);
+});

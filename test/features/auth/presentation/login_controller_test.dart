@@ -20,6 +20,12 @@ class _FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AuthSession> loginWithGoogle({required String idToken}) async {
+    if (failureToThrow != null) throw failureToThrow!;
+    return sessionToReturn!;
+  }
+
+  @override
   Future<void> logout() async {}
 
   @override
@@ -78,6 +84,38 @@ void main() {
       final state = container.read(loginControllerProvider);
       expect(state.hasError, isTrue);
       expect(state.error, isA<UnauthorizedFailure>());
+    });
+
+    test('submitGoogle updates authSessionProvider on valid Google idToken',
+        () async {
+      final fakeRepo = _FakeAuthRepository()
+        ..sessionToReturn = const AuthSession(
+          user: AuthUser(
+            id: 'g1',
+            email: 'couple@gmail.com',
+            fullName: 'Couple Google',
+          ),
+          accessToken: 'google_access',
+          refreshToken: 'google_refresh',
+        );
+
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(fakeRepo),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(authSessionProvider.future);
+
+      final ok = await container
+          .read(loginControllerProvider.notifier)
+          .submitGoogle('fake_google_id_token');
+
+      expect(ok, isTrue);
+      expect(
+        container.read(authSessionProvider).valueOrNull?.user.email,
+        'couple@gmail.com',
+      );
     });
   });
 }

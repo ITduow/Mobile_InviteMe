@@ -9,6 +9,7 @@ import '../models/login_request_dto.dart';
 
 abstract interface class AuthRemoteDataSource {
   Future<AuthSessionDto> login(LoginRequestDto request);
+  Future<AuthSessionDto> loginWithGoogle(String idToken);
   Future<AuthUserDto> getCurrentUser();
   Future<void> logout([String? refreshToken]);
 }
@@ -31,6 +32,29 @@ final class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       (json) {
         if (json is! Map<String, dynamic>) {
           throw const ServerException('Phản hồi đăng nhập từ máy chủ không hợp lệ.');
+        }
+        return AuthSessionDto.fromJson(json);
+      },
+    );
+
+    return parsed.data;
+  }
+
+  @override
+  Future<AuthSessionDto> loginWithGoogle(String idToken) async {
+    final response = await _dio.post<Object?>(
+      ApiEndpoints.googleLogin,
+      data: {'idToken': idToken},
+      options: Options(extra: const {AuthInterceptor.skipAuthKey: true}),
+    );
+
+    final parsed = ApiResponse.fromJson<AuthSessionDto>(
+      response.data,
+      (json) {
+        if (json is! Map<String, dynamic>) {
+          throw const ServerException(
+            'Phản hồi đăng nhập Google từ máy chủ không hợp lệ.',
+          );
         }
         return AuthSessionDto.fromJson(json);
       },

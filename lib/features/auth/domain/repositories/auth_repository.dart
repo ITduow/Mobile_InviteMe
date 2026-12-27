@@ -6,6 +6,10 @@ abstract interface class AuthRepository {
     required String password,
   });
 
+  Future<AuthSession> loginWithGoogle({
+    required String idToken,
+  });
+
   /// Restores an existing authenticated session from secure storage + profile API.
   /// Returns `null` when no valid session exists.
   Future<AuthSession?> restoreSession();

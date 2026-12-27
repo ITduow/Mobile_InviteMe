@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/error/app_failure.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../guest/domain/entities/guest_models.dart';
+import '../../../ops/domain/ops_models.dart';
+import '../../../ops/presentation/providers/ops_providers.dart';
 import '../../domain/wedding_models.dart';
 import '../providers/wedding_providers.dart';
 
@@ -23,6 +27,11 @@ class WeddingListScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Không gian điều hành tiệc'),
         actions: [
+          IconButton(
+            tooltip: 'Nhận lời mời Co-host',
+            icon: const Icon(Icons.mark_email_read_outlined),
+            onPressed: () => _showAcceptCoHostDialog(context, ref),
+          ),
           IconButton(
             tooltip: 'Ví thiệp khách mời',
             icon: const Icon(Icons.qr_code_2_rounded),
@@ -232,5 +241,142 @@ class WeddingListScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _showAcceptCoHostDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final ctrl = TextEditingController();
+    OpsCoHostInvitation? preview;
+    String? dialogError;
+    var busy = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Nhận lời mời Đồng tổ chức'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: ctrl,
+                decoration: const InputDecoration(
+                  labelText: 'Link hoặc mã lời mời Co-host',
+                  hintText: 'Dán link từ email lời mời...',
+                ),
+              ),
+              if (dialogError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  dialogError!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+              if (preview != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.groomSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        preview!.weddingTitle,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        'Quyền: ${preview!.permissions.join(", ")}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Đóng'),
+            ),
+            if (preview == null)
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final token =
+                            GuestInvitationTokenParser.extractToken(ctrl.text);
+                        if (token == null || token.isEmpty) {
+                          setDialog(
+                            () => dialogError = 'Hãy dán mã hoặc link hợp lệ.',
+                          );
+                          return;
+                        }
+                        setDialog(() {
+                          busy = true;
+                          dialogError = null;
+                        });
+                        try {
+                          final info = await ref
+                              .read(opsRepositoryProvider)
+                              .previewCoHostInvitation(token);
+                          setDialog(() {
+                            preview = info;
+                            busy = false;
+                          });
+                        } on AppFailure catch (f) {
+                          setDialog(() {
+                            dialogError = f.message;
+                            busy = false;
+                          });
+                        }
+                      },
+                child: const Text('Kiểm tra'),
+              )
+            else
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final token =
+                            GuestInvitationTokenParser.extractToken(ctrl.text)!;
+                        setDialog(() {
+                          busy = true;
+                          dialogError = null;
+                        });
+                        try {
+                          await ref
+                              .read(opsRepositoryProvider)
+                              .acceptCoHostInvitation(token);
+                          ref.invalidate(weddingsListProvider);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (context.mounted) {
+                            context.showSnackBar(
+                              'Đã tham gia đồng tổ chức đám cưới!',
+                            );
+                          }
+                        } on AppFailure catch (f) {
+                          setDialog(() {
+                            dialogError = f.message;
+                            busy = false;
+                          });
+                        }
+                      },
+                child: const Text('Chấp nhận'),
+              ),
+          ],
+        ),
+      ),
+    );
+    ctrl.dispose();
   }
 }

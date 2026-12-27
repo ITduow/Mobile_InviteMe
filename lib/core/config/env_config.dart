@@ -10,12 +10,13 @@ class EnvConfig extends Equatable {
     required this.connectTimeout,
     required this.receiveTimeout,
     required this.enableNetworkLogs,
+    this.googleWebClientId = '',
   });
 
   factory EnvConfig.fromEnvironment(AppFlavor flavor) {
     const rawBaseUrl = String.fromEnvironment(
       'API_BASE_URL',
-      defaultValue: 'https://api-dev.inviteme.example.com/api/v1',
+      defaultValue: 'https://api-dev.inviteme.example.com/api',
     );
     const connectTimeoutMs = int.fromEnvironment(
       'CONNECT_TIMEOUT_MS',
@@ -29,6 +30,10 @@ class EnvConfig extends Equatable {
       'ENABLE_NETWORK_LOGS',
       defaultValue: true,
     );
+    const googleClientId = String.fromEnvironment(
+      'GOOGLE_WEB_CLIENT_ID',
+      defaultValue: '',
+    );
 
     return EnvConfig(
       flavor: flavor,
@@ -36,6 +41,7 @@ class EnvConfig extends Equatable {
       connectTimeout: const Duration(milliseconds: connectTimeoutMs),
       receiveTimeout: const Duration(milliseconds: receiveTimeoutMs),
       enableNetworkLogs: flavor.isProd ? false : enableLogs,
+      googleWebClientId: googleClientId,
     );
   }
 
@@ -44,6 +50,7 @@ class EnvConfig extends Equatable {
   final Duration connectTimeout;
   final Duration receiveTimeout;
   final bool enableNetworkLogs;
+  final String googleWebClientId;
 
   @override
   List<Object?> get props => [
@@ -52,6 +59,7 @@ class EnvConfig extends Equatable {
         connectTimeout,
         receiveTimeout,
         enableNetworkLogs,
+        googleWebClientId,
       ];
 }
 
