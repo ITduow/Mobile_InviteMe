@@ -98,6 +98,7 @@ final class GuestInvitationDetail extends Equatable {
     required this.token,
     required this.weddingTitle,
     required this.recipientName,
+    this.weddingSlug,
     this.honorific,
     this.greeting,
     this.venueName,
@@ -133,6 +134,8 @@ final class GuestInvitationDetail extends Equatable {
               guest['fullName'] ??
               'Quý khách')
           .toString(),
+      weddingSlug:
+          (json['weddingSlug'] ?? wedding['slug'] ?? json['slug']) as String?,
       honorific: (json['honorific'] ?? guest['honorific']) as String?,
       greeting: (json['greeting'] ?? json['openingMessage']) as String?,
       venueName: (json['venueName'] ??
@@ -152,6 +155,7 @@ final class GuestInvitationDetail extends Equatable {
   final String token;
   final String weddingTitle;
   final String recipientName;
+  final String? weddingSlug;
   final String? honorific;
   final String? greeting;
   final String? venueName;
@@ -159,6 +163,19 @@ final class GuestInvitationDetail extends Equatable {
   final String? startsAt;
   final String? receptionName;
   final String? mapUrl;
+
+  Map<String, dynamic> toJson() => {
+        'weddingTitle': weddingTitle,
+        'recipientName': recipientName,
+        'weddingSlug': weddingSlug,
+        'honorific': honorific,
+        'greeting': greeting,
+        'venueName': venueName,
+        'venueAddress': venueAddress,
+        'startsAt': startsAt,
+        'receptionName': receptionName,
+        'mapUrl': mapUrl,
+      };
 
   String get addressedName => honorific != null && honorific!.trim().isNotEmpty
       ? '${honorific!.trim()} $recipientName'
@@ -169,10 +186,180 @@ final class GuestInvitationDetail extends Equatable {
         token,
         weddingTitle,
         recipientName,
+        weddingSlug,
         honorific,
         venueName,
         startsAt,
       ];
+}
+
+final class GuestGiftBankAccount extends Equatable {
+  const GuestGiftBankAccount({
+    required this.id,
+    required this.bankName,
+    required this.accountNumber,
+    required this.accountName,
+    this.label,
+    this.qrImageUrl,
+    this.transferContent,
+  });
+
+  factory GuestGiftBankAccount.fromJson(Map<String, dynamic> json) {
+    final account = json['account'] is Map<String, dynamic>
+        ? json['account'] as Map<String, dynamic>
+        : json;
+    return GuestGiftBankAccount(
+      id: (account['id'] ?? '').toString(),
+      bankName: (account['bankName'] ?? '').toString(),
+      accountNumber: (account['accountNumber'] ?? '').toString(),
+      accountName: (account['accountName'] ?? '').toString(),
+      label: (account['label'] ?? json['role']) as String?,
+      qrImageUrl: (json['qrImageUrl'] ?? json['imageUrl']) as String?,
+      transferContent: json['transferContent'] as String?,
+    );
+  }
+
+  final String id;
+  final String bankName;
+  final String accountNumber;
+  final String accountName;
+  final String? label;
+  final String? qrImageUrl;
+  final String? transferContent;
+
+  @override
+  List<Object?> get props =>
+      [id, bankName, accountNumber, accountName, label, qrImageUrl];
+}
+
+final class GuestGiftEntry extends Equatable {
+  const GuestGiftEntry({
+    required this.id,
+    required this.status,
+    required this.method,
+    this.amount,
+    this.itemName,
+    this.itemQuantity,
+    this.message,
+    this.qrImageUrl,
+    this.transferContent,
+  });
+
+  factory GuestGiftEntry.fromJson(Map<String, dynamic> json) {
+    return GuestGiftEntry(
+      id: (json['id'] ?? '').toString(),
+      status: (json['status'] ?? 'PENDING').toString(),
+      method: (json['method'] ?? 'QR').toString(),
+      amount: (json['amount'] as num?)?.toInt(),
+      itemName: json['itemName'] as String?,
+      itemQuantity: (json['itemQuantity'] as num?)?.toInt(),
+      message: json['message'] as String?,
+      qrImageUrl: json['qrImageUrl'] as String?,
+      transferContent: json['transferContent'] as String?,
+    );
+  }
+
+  final String id;
+  final String status;
+  final String method;
+  final int? amount;
+  final String? itemName;
+  final int? itemQuantity;
+  final String? message;
+  final String? qrImageUrl;
+  final String? transferContent;
+
+  @override
+  List<Object?> get props => [id, status, method, amount, itemName];
+}
+
+final class GuestGiftPageData extends Equatable {
+  const GuestGiftPageData({
+    required this.recipientName,
+    required this.weddingTitle,
+    required this.qrEnabled,
+    required this.accounts,
+    required this.suggestedAmounts,
+    required this.myGifts,
+  });
+
+  factory GuestGiftPageData.fromJson(Map<String, dynamic> json) {
+    final qrCards = json['qrCards'] is List
+        ? json['qrCards'] as List
+        : const <dynamic>[];
+    final manualCards = json['manualQrCards'] is List
+        ? json['manualQrCards'] as List
+        : const <dynamic>[];
+    final rawAccounts = json['accounts'] is List
+        ? json['accounts'] as List
+        : const <dynamic>[];
+    final sourceCards = qrCards.isNotEmpty
+        ? qrCards
+        : manualCards.isNotEmpty
+            ? manualCards
+            : rawAccounts;
+    final rawSuggested = json['suggestedAmounts'] is List
+        ? json['suggestedAmounts'] as List
+        : const <dynamic>[];
+    final rawGifts = json['myGifts'] is List
+        ? json['myGifts'] as List
+        : const <dynamic>[];
+
+    return GuestGiftPageData(
+      recipientName: (json['recipientName'] ?? '').toString(),
+      weddingTitle: (json['weddingTitle'] ?? '').toString(),
+      qrEnabled: json['qrEnabled'] != false,
+      accounts: sourceCards
+          .whereType<Map<String, dynamic>>()
+          .map(GuestGiftBankAccount.fromJson)
+          .toList(),
+      suggestedAmounts: rawSuggested.whereType<num>().map((e) => e.toInt()).toList(),
+      myGifts: rawGifts
+          .whereType<Map<String, dynamic>>()
+          .map(GuestGiftEntry.fromJson)
+          .toList(),
+    );
+  }
+
+  final String recipientName;
+  final String weddingTitle;
+  final bool qrEnabled;
+  final List<GuestGiftBankAccount> accounts;
+  final List<int> suggestedAmounts;
+  final List<GuestGiftEntry> myGifts;
+
+  @override
+  List<Object?> get props =>
+      [recipientName, weddingTitle, qrEnabled, accounts, myGifts];
+}
+
+final class GuestStoryWish extends Equatable {
+  const GuestStoryWish({
+    required this.id,
+    required this.name,
+    required this.message,
+    required this.createdAt,
+    this.likeCount = 0,
+  });
+
+  factory GuestStoryWish.fromJson(Map<String, dynamic> json) {
+    return GuestStoryWish(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? 'Khách mời').toString(),
+      message: (json['message'] ?? '').toString(),
+      createdAt: (json['createdAt'] ?? '').toString(),
+      likeCount: (json['likeCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String message;
+  final String createdAt;
+  final int likeCount;
+
+  @override
+  List<Object?> get props => [id, name, message, createdAt, likeCount];
 }
 
 final class GuestRsvpData extends Equatable {

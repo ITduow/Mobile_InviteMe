@@ -40,6 +40,23 @@ final class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<AuthSession> loginWithGoogle({required String idToken}) async {
+    try {
+      final dto = await _remoteDataSource.loginWithGoogle(idToken);
+      final session = dto.toEntity();
+
+      await _secureStorage.saveTokens(
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+      );
+
+      return session;
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  @override
   Future<AuthSession?> restoreSession() async {
     final accessToken = await _secureStorage.getAccessToken();
     final refreshToken = await _secureStorage.getRefreshToken();

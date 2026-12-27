@@ -46,6 +46,12 @@ class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   }
 
   @override
+  Future<AuthSessionDto> loginWithGoogle(String idToken) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    return loginResult!;
+  }
+
+  @override
   Future<AuthUserDto> getCurrentUser() async {
     if (errorToThrow != null) throw errorToThrow!;
     return currentUserResult!;

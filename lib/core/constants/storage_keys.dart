@@ -3,4 +3,6 @@ abstract final class StorageKeys {
   static const String refreshToken = 'auth_refresh_token';
   static const String themeMode = 'app_theme_mode';
   static const String guestWallet = 'guest_saved_invitations_v1';
+  static const String guestDetailCachePrefix = 'guest_detail_cache_v1_';
+  static const String guestQrCachePrefix = 'guest_qr_cache_v1_';
 }

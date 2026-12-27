@@ -25,6 +25,14 @@ abstract final class ApiEndpoints {
     String receptionInvitationId,
   ) =>
       '/rsvp/${Uri.encodeComponent(token)}/receptions/${Uri.encodeComponent(receptionInvitationId)}';
+  static String guestGifts(String token) =>
+      '/gifts/${Uri.encodeComponent(token)}';
+  static String guestGiftClaim(String token, String giftId) =>
+      '/gifts/${Uri.encodeComponent(token)}/${Uri.encodeComponent(giftId)}/claim';
+  static String guestGiftItems(String token) =>
+      '/gifts/${Uri.encodeComponent(token)}/items';
+  static String publicWishes(String slug) =>
+      '/public/weddings/${Uri.encodeComponent(slug)}/wishes';
 
   // Weddings, Access & Receptions (Co-host & Couple)
   static const String weddings = '/weddings';
@@ -36,10 +44,44 @@ abstract final class ApiEndpoints {
       '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/access';
   static String startReception(String weddingId, String receptionId) =>
       '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/start-reception';
+  static String finalizationPreview(String weddingId, String receptionId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/finalization-preview';
   static String finalizeReception(String weddingId, String receptionId) =>
       '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/finalize';
   static String receptionSummary(String weddingId, String receptionId) =>
       '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/summary';
+
+  // Co-host management & invitation acceptance
+  static String coHosts(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/co-hosts';
+  static String coHost(String weddingId, String userId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/co-hosts/${Uri.encodeComponent(userId)}';
+  static String coHostInvitations(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/co-host-invitations';
+  static String coHostInvitation(String weddingId, String invitationId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/co-host-invitations/${Uri.encodeComponent(invitationId)}';
+  static const String coHostInvitationPreview = '/co-host-invitations/preview';
+  static const String coHostInvitationAccept = '/co-host-invitations/accept';
+
+  // Scoped RSVP Approval Queue
+  static String _rsvpBase(String weddingId, String? receptionId) =>
+      receptionId != null && receptionId.isNotEmpty
+          ? '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/rsvps'
+          : '/weddings/${Uri.encodeComponent(weddingId)}/rsvps';
+  static String rsvpRequests(String weddingId, String? receptionId) =>
+      '${_rsvpBase(weddingId, receptionId)}/requests';
+  static String approveRsvpRequest(
+    String weddingId,
+    String? receptionId,
+    String requestId,
+  ) =>
+      '${_rsvpBase(weddingId, receptionId)}/requests/${Uri.encodeComponent(requestId)}/approve';
+  static String rejectRsvpRequest(
+    String weddingId,
+    String? receptionId,
+    String requestId,
+  ) =>
+      '${_rsvpBase(weddingId, receptionId)}/requests/${Uri.encodeComponent(requestId)}/reject';
 
   // Scoped Check-in, Walk-in & Seating (Co-host & Couple)
   static String _planningBase(String weddingId, String? receptionId) =>
@@ -53,6 +95,12 @@ abstract final class ApiEndpoints {
       '${_planningBase(weddingId, receptionId)}/reception/search';
   static String checkIns(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/check-ins';
+  static String releaseGuestSeats(
+    String weddingId,
+    String? receptionId,
+    String guestId,
+  ) =>
+      '${_planningBase(weddingId, receptionId)}/guests/${Uri.encodeComponent(guestId)}/release-seats';
   static String arrivals(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/arrivals';
   static String admitWalkIn(
@@ -85,6 +133,16 @@ abstract final class ApiEndpoints {
       receptionId != null && receptionId.isNotEmpty
           ? '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/gifts'
           : '/weddings/${Uri.encodeComponent(weddingId)}/gifts';
+  static String weddingGifts(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/gifts';
+  static String giftSummary(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/gifts/summary';
+  static String giftTransactions(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/gifts/transactions';
+  static String confirmGift(String weddingId, String giftId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/gifts/${Uri.encodeComponent(giftId)}/confirm';
+  static String assignGiftTransaction(String weddingId, String txId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/gifts/transactions/${Uri.encodeComponent(txId)}/assign';
   static const String notifications = '/notifications';
   static const String unreadNotifications = '/notifications/unread-count';
   static String markNotificationRead(String id) =>

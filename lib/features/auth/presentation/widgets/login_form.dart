@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
+import '../../../../core/config/env_config.dart';
 import '../../../../core/error/app_failure.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
@@ -38,6 +40,38 @@ class _LoginFormState extends ConsumerState<LoginForm> {
           email: _emailController.text,
           password: _passwordController.text,
         );
+  }
+
+  Future<void> _onGoogleSignIn() async {
+    final env = ref.read(envConfigProvider);
+    try {
+      final googleSignIn = GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        serverClientId:
+            env.googleWebClientId.isEmpty ? null : env.googleWebClientId,
+      );
+      final account = await googleSignIn.signIn();
+      if (account == null) return;
+      final auth = await account.authentication;
+      final idToken = auth.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        if (mounted) {
+          context.showSnackBar(
+            'Không lấy được Google ID token. Hãy cấu hình GOOGLE_WEB_CLIENT_ID.',
+            isError: true,
+          );
+        }
+        return;
+      }
+      await ref.read(loginControllerProvider.notifier).submitGoogle(idToken);
+    } catch (_) {
+      if (mounted) {
+        context.showSnackBar(
+          'Đăng nhập Google thất bại. Vui lòng thử lại.',
+          isError: true,
+        );
+      }
+    }
   }
 
   @override
@@ -94,6 +128,12 @@ class _LoginFormState extends ConsumerState<LoginForm> {
             label: 'Đăng nhập',
             isLoading: isLoading,
             onPressed: _onSubmit,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton.icon(
+            onPressed: isLoading ? null : _onGoogleSignIn,
+            icon: const Icon(Icons.g_mobiledata_rounded, size: 24),
+            label: const Text('Đăng nhập bằng Google'),
           ),
         ],
       ),

@@ -17,6 +17,11 @@ class _UnauthenticatedAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AuthSession> loginWithGoogle({required String idToken}) {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<void> logout() async {}
 
   @override
