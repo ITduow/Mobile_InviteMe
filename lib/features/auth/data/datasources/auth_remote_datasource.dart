@@ -10,7 +10,7 @@ import '../models/login_request_dto.dart';
 abstract interface class AuthRemoteDataSource {
   Future<AuthSessionDto> login(LoginRequestDto request);
   Future<AuthUserDto> getCurrentUser();
-  Future<void> logout();
+  Future<void> logout([String? refreshToken]);
 }
 
 final class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
@@ -56,7 +56,13 @@ final class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   }
 
   @override
-  Future<void> logout() async {
-    await _dio.post<Object?>(ApiEndpoints.logout);
+  Future<void> logout([String? refreshToken]) async {
+    await _dio.post<Object?>(
+      ApiEndpoints.logout,
+      data: refreshToken != null && refreshToken.isNotEmpty
+          ? {'refreshToken': refreshToken}
+          : const <String, dynamic>{},
+      options: Options(extra: const {AuthInterceptor.skipAuthKey: true}),
+    );
   }
 }

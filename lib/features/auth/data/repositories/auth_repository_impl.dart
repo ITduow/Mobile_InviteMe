@@ -70,8 +70,9 @@ final class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<void> logout() async {
+    final refreshToken = await _secureStorage.getRefreshToken();
     try {
-      await _remoteDataSource.logout();
+      await _remoteDataSource.logout(refreshToken);
     } catch (error, stackTrace) {
       // Best-effort remote logout; always clear local tokens so user exits cleanly.
       AppLogger.warning(
