@@ -33,6 +33,10 @@ abstract final class ApiEndpoints {
       '/gifts/${Uri.encodeComponent(token)}/items';
   static String publicWishes(String slug) =>
       '/public/weddings/${Uri.encodeComponent(slug)}/wishes';
+  static String publicAnnouncement(String slug) =>
+      '/public/weddings/${Uri.encodeComponent(slug)}/announcement';
+  static String publicAnnouncementWishes(String slug) =>
+      '/public/weddings/${Uri.encodeComponent(slug)}/announcement/wishes';
 
   // Weddings, Access & Receptions (Co-host & Couple)
   static const String weddings = '/weddings';
@@ -89,6 +93,12 @@ abstract final class ApiEndpoints {
           ? '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/guest-planning'
           : '/weddings/${Uri.encodeComponent(weddingId)}/guest-planning';
 
+  static String planningGuests(String weddingId, String? receptionId) =>
+      '${_planningBase(weddingId, receptionId)}/guests';
+  static String deliverySummary(String weddingId, String receptionId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/invitations/delivery-summary';
+  static String handDelivery(String weddingId, String receptionId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/invitations/hand-delivery';
   static String seatLookup(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/seat-lookup';
   static String receptionSearch(String weddingId, String? receptionId) =>
