@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/error/app_failure.dart';
+import '../../../../core/offline/offline_queue_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
@@ -11,7 +12,9 @@ import '../../../weddings/domain/wedding_models.dart';
 import '../../../weddings/presentation/providers/wedding_providers.dart';
 import '../../domain/ops_models.dart';
 import '../providers/ops_providers.dart';
+import '../widgets/ops_floor_map_canvas.dart';
 import '../widgets/ops_gift_reconciliation_section.dart';
+import '../widgets/ops_hand_delivery_section.dart';
 import '../widgets/ops_owner_tools_section.dart';
 
 class WeddingOpsShellScreen extends ConsumerStatefulWidget {
@@ -29,12 +32,45 @@ class WeddingOpsShellScreen extends ConsumerStatefulWidget {
 
 class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
   int _tabIndex = 0;
+  bool _syncingOffline = false;
+
+  Future<void> _syncOfflineQueue() async {
+    if (_syncingOffline) return;
+    setState(() => _syncingOffline = true);
+    try {
+      final repo = ref.read(opsRepositoryProvider);
+      final result = await ref
+          .read(offlineQueueProvider.notifier)
+          .syncAll(repo.executeOfflineOperation, weddingId: widget.weddingId);
+      if (mounted) {
+        context.showSnackBar(
+          result.failed == 0
+              ? 'Đã đồng bộ xong ${result.synced} thao tác offline!'
+              : 'Đã đồng bộ ${result.synced}, còn ${result.failed} thao tác chưa gửi được.',
+          isError: result.failed > 0,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _syncingOffline = false);
+    }
+  }
+
+  void _selectTab(List<OpsTab> tabs, OpsTab target) {
+    final idx = tabs.indexOf(target);
+    if (idx >= 0) setState(() => _tabIndex = idx);
+  }
 
   @override
   Widget build(BuildContext context) {
     final receptionsAsync = ref.watch(receptionsListProvider(widget.weddingId));
     final selectedReceptionId =
         ref.watch(selectedReceptionIdProvider(widget.weddingId));
+    final unreadCount =
+        ref.watch(opsUnreadCountProvider(widget.weddingId)).valueOrNull ?? 0;
+    final offlineItems = ref
+        .watch(offlineQueueProvider)
+        .where((op) => op.weddingId == widget.weddingId)
+        .toList();
 
     final receptions = receptionsAsync.valueOrNull ?? const <ReceptionSummary>[];
     final activeReception = receptions.isEmpty
@@ -133,6 +169,40 @@ class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
                     },
                   ),
                 ),
+              if (offlineItems.isNotEmpty)
+                Container(
+                  color: AppColors.warning.withValues(alpha: 0.14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.cloud_off_rounded,
+                        size: 18,
+                        color: AppColors.warning,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${offlineItems.length} thao tác đang chờ đồng bộ (chế độ mất sóng)',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.warning,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _syncingOffline ? null : _syncOfflineQueue,
+                        child: Text(
+                          _syncingOffline ? 'Đang đồng bộ...' : 'Đồng bộ ngay',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Expanded(
                 child: switch (activeTab) {
                   OpsTab.checkin => _CheckInTab(
@@ -158,6 +228,7 @@ class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
                       weddingId: widget.weddingId,
                       reception: activeReception,
                       access: access,
+                      onJumpToTab: (tab) => _selectTab(tabs, tab),
                     ),
                 },
               ),
@@ -173,14 +244,15 @@ class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
           return NavigationBar(
             selectedIndex: safeIndex,
             onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
-            destinations: tabs.map(_navDestinationFor).toList(),
+            destinations:
+                tabs.map((t) => _navDestinationFor(t, unreadCount)).toList(),
           );
         },
       ),
     );
   }
 
-  NavigationDestination _navDestinationFor(OpsTab tab) {
+  NavigationDestination _navDestinationFor(OpsTab tab, int unreadCount) {
     return switch (tab) {
       OpsTab.checkin => const NavigationDestination(
           icon: Icon(Icons.qr_code_scanner_rounded),
@@ -198,8 +270,13 @@ class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
           icon: Icon(Icons.card_giftcard_rounded),
           label: 'Quà mừng',
         ),
-      OpsTab.control => const NavigationDestination(
-          icon: Icon(Icons.tune_rounded),
+      OpsTab.control => NavigationDestination(
+          icon: unreadCount > 0
+              ? Badge.count(
+                  count: unreadCount,
+                  child: const Icon(Icons.tune_rounded),
+                )
+              : const Icon(Icons.tune_rounded),
           label: 'Điều hành',
         ),
     };
@@ -312,6 +389,27 @@ class _CheckInTabState extends ConsumerState<_CheckInTab> {
           (weddingId: widget.weddingId, receptionId: widget.receptionId),
         ),
       );
+    } on NetworkFailure {
+      await ref.read(offlineQueueProvider.notifier).enqueue(
+            OfflineOperation(
+              id: 'checkin_${lookup.guestId}_${DateTime.now().millisecondsSinceEpoch}',
+              type: OfflineOpType.checkIn,
+              weddingId: widget.weddingId,
+              receptionId: widget.receptionId,
+              label:
+                  'Check-in ${lookup.recipientName} (${_selectedPlaceIds.length} người)',
+              payload: {
+                'guestId': lookup.guestId,
+                'placeIds': _selectedPlaceIds.toList(),
+              },
+              createdAt: DateTime.now(),
+            ),
+          );
+      if (mounted) {
+        context.showSnackBar(
+          'Mất mạng — đã lưu Check-in vào hàng đợi offline để tự đồng bộ!',
+        );
+      }
     } on AppFailure catch (f) {
       if (mounted) context.showSnackBar(f.message, isError: true);
     } finally {
@@ -579,11 +677,12 @@ class _WalkInAndReserveTabState extends ConsumerState<_WalkInAndReserveTab> {
       return;
     }
     setState(() => _submitting = true);
+    final clientId = 'walkin_${DateTime.now().millisecondsSinceEpoch}';
     try {
       await ref.read(opsRepositoryProvider).recordWalkIn(
             weddingId: widget.weddingId,
             receptionId: widget.receptionId,
-            clientId: 'walkin_${DateTime.now().millisecondsSinceEpoch}',
+            clientId: clientId,
             guestName: name,
             peopleCount: _peopleCount,
           );
@@ -592,6 +691,29 @@ class _WalkInAndReserveTabState extends ConsumerState<_WalkInAndReserveTab> {
       _refreshAll();
       if (mounted) {
         context.showSnackBar('Đã ghi nhận khách vãng lai "$name".');
+      }
+    } on NetworkFailure {
+      await ref.read(offlineQueueProvider.notifier).enqueue(
+            OfflineOperation(
+              id: clientId,
+              type: OfflineOpType.walkIn,
+              weddingId: widget.weddingId,
+              receptionId: widget.receptionId,
+              label: 'Vãng lai: $name ($_peopleCount người)',
+              payload: {
+                'clientId': clientId,
+                'guestName': name,
+                'peopleCount': _peopleCount,
+              },
+              createdAt: DateTime.now(),
+            ),
+          );
+      _guestNameController.clear();
+      setState(() => _peopleCount = 1);
+      if (mounted) {
+        context.showSnackBar(
+          'Mất mạng — đã lưu khách vãng lai "$name" vào hàng đợi offline!',
+        );
       }
     } on AppFailure catch (f) {
       if (mounted) context.showSnackBar(f.message, isError: true);
@@ -1118,7 +1240,74 @@ class _LiveSeatingTab extends ConsumerStatefulWidget {
 class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
   String _query = '';
   String _filter = 'ALL';
+  bool _canvasMode = false;
   bool _busy = false;
+
+  void _showTableSheet(OpsSeatingTable table) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          0,
+          AppSpacing.md,
+          AppSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${table.name} · Đã đến ${table.arrivedCount}/${table.assignedCount} (sức chứa ${table.capacity})',
+              style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (table.guests.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Bàn hiện chưa có khách.'),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 300),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: table.guests
+                      .map(
+                        (g) => ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            radius: 12,
+                            backgroundColor:
+                                g.checkedIn ? AppColors.success : Colors.black12,
+                            foregroundColor: Colors.white,
+                            child: Text(
+                              '${g.seatNumber}',
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                          ),
+                          title: Text(g.name),
+                          trailing: Icon(
+                            g.checkedIn
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked,
+                            size: 18,
+                            color: g.checkedIn ? AppColors.success : Colors.grey,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void _refresh() {
     ref.invalidate(
@@ -1351,6 +1540,55 @@ class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
         final readyCount = plan.tables.where((t) => t.isReady).length;
         final canEdit = widget.access.can(WeddingPermissions.seatingEdit);
 
+        if (_canvasMode) {
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            icon: Icon(Icons.view_list_rounded, size: 16),
+                            label: Text('Danh sách'),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            icon: Icon(Icons.map_outlined, size: 16),
+                            label: Text('Sơ đồ sảnh'),
+                          ),
+                        ],
+                        selected: {_canvasMode},
+                        onSelectionChanged: (s) =>
+                            setState(() => _canvasMode = s.first),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Làm mới',
+                      icon: const Icon(Icons.refresh_rounded),
+                      onPressed: _refresh,
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: OpsFloorMapCanvas(
+                  plan: plan,
+                  onTableTap: _showTableSheet,
+                ),
+              ),
+            ],
+          );
+        }
+
         return RefreshIndicator(
           onRefresh: () async {
             _refresh();
@@ -1359,6 +1597,24 @@ class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
           child: ListView(
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.view_list_rounded, size: 16),
+                    label: Text('Danh sách'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.map_outlined, size: 16),
+                    label: Text('Sơ đồ sảnh'),
+                  ),
+                ],
+                selected: {_canvasMode},
+                onSelectionChanged: (s) =>
+                    setState(() => _canvasMode = s.first),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               Wrap(
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
@@ -1627,6 +1883,8 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
     }
 
     setState(() => _saving = true);
+    final idempotencyKey =
+        'mobile_desk_gift_${DateTime.now().millisecondsSinceEpoch}';
     try {
       await ref.read(opsRepositoryProvider).recordGift(
             weddingId: widget.weddingId,
@@ -1636,6 +1894,7 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
             amountVnd: _method == 'ITEM' ? null : amount,
             itemName: _method == 'ITEM' ? itemName : null,
             note: _noteController.text,
+            idempotencyKey: idempotencyKey,
           );
       setState(() {
         _recentRecorded.insert(
@@ -1653,6 +1912,35 @@ class _GiftDeskTabState extends ConsumerState<_GiftDeskTab> {
       }
       if (mounted) {
         context.showSnackBar('Đã ghi nhận mừng cưới của "$giver".');
+      }
+    } on NetworkFailure {
+      await ref.read(offlineQueueProvider.notifier).enqueue(
+            OfflineOperation(
+              id: idempotencyKey,
+              type: OfflineOpType.giftDesk,
+              weddingId: widget.weddingId,
+              receptionId: widget.receptionId,
+              label: 'Quà mừng: $giver ($_method)',
+              payload: {
+                'giverName': giver,
+                'method': _method,
+                'amountVnd': _method == 'ITEM' ? null : amount,
+                'itemName': _method == 'ITEM' ? itemName : null,
+                'note': _noteController.text,
+              },
+              createdAt: DateTime.now(),
+            ),
+          );
+      setState(() {
+        _giverController.clear();
+        _amountController.clear();
+        _itemNameController.clear();
+        _noteController.clear();
+      });
+      if (mounted) {
+        context.showSnackBar(
+          'Mất mạng — đã lưu quà mừng của "$giver" vào hàng đợi offline!',
+        );
       }
     } on AppFailure catch (f) {
       if (mounted) context.showSnackBar(f.message, isError: true);
@@ -1823,11 +2111,13 @@ class _ControlAndNotificationsTab extends ConsumerStatefulWidget {
     required this.weddingId,
     required this.reception,
     required this.access,
+    required this.onJumpToTab,
   });
 
   final String weddingId;
   final ReceptionSummary? reception;
   final WeddingAccess access;
+  final ValueChanged<OpsTab> onJumpToTab;
 
   @override
   ConsumerState<_ControlAndNotificationsTab> createState() =>
@@ -1837,6 +2127,32 @@ class _ControlAndNotificationsTab extends ConsumerStatefulWidget {
 class _ControlAndNotificationsTabState
     extends ConsumerState<_ControlAndNotificationsTab> {
   bool _busy = false;
+  String _notifFilter = 'ALL';
+
+  Future<void> _handleNotificationTap(OpsNotificationItem item) async {
+    if (!item.isRead) {
+      try {
+        await ref.read(opsRepositoryProvider).markNotificationRead(item.id);
+        ref.invalidate(opsNotificationsProvider(widget.weddingId));
+        ref.invalidate(opsUnreadCountProvider(widget.weddingId));
+      } catch (_) {
+        // Ignore transient mark-read failures; still navigate.
+      }
+    }
+    if (item.type.startsWith('GIFT_')) {
+      widget.onJumpToTab(OpsTab.gifts);
+    } else if (item.type == 'CHECKIN_NO_SEAT' ||
+        item.type == 'RESERVE_TABLE_OPENED' ||
+        item.type == 'CAPACITY_EXCEEDED') {
+      widget.onJumpToTab(OpsTab.seating);
+    } else if (item.type == 'ARRIVAL_PENDING_REVIEW') {
+      widget.onJumpToTab(OpsTab.walkin);
+    } else if (item.type == 'VIP_GUEST_ARRIVED' ||
+        item.type == 'DUPLICATE_QR_ALERT' ||
+        item.type == 'EXCEPTION_ARRIVAL') {
+      widget.onJumpToTab(OpsTab.checkin);
+    }
+  }
 
   Future<void> _startReception() async {
     final reception = widget.reception;
@@ -1955,6 +2271,12 @@ class _ControlAndNotificationsTabState
             reception: widget.reception,
             access: widget.access,
           ),
+          if (widget.reception != null &&
+              widget.access.can(WeddingPermissions.guestEdit))
+            OpsHandDeliverySection(
+              weddingId: widget.weddingId,
+              receptionId: widget.reception!.id,
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
@@ -1996,24 +2318,46 @@ class _ControlAndNotificationsTabState
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final entry in const [
+                ('ALL', 'Tất cả'),
+                ('ACTION', 'Cần xử lý'),
+                ('UNREAD', 'Chưa đọc'),
+              ])
+                ChoiceChip(
+                  label: Text(entry.$2),
+                  selected: _notifFilter == entry.$1,
+                  onSelected: (_) => setState(() => _notifFilter = entry.$1),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
           AsyncValueWidget<List<OpsNotificationItem>>(
             value: notificationsAsync,
             onRetry: () =>
                 ref.invalidate(opsNotificationsProvider(widget.weddingId)),
             data: (items) {
-              if (items.isEmpty) {
+              final visible = items.where((n) {
+                if (_notifFilter == 'ACTION') return n.isActionRequired;
+                if (_notifFilter == 'UNREAD') return !n.isRead;
+                return true;
+              }).toList();
+              if (visible.isEmpty) {
                 return const Card(
                   child: Padding(
                     padding: EdgeInsets.all(AppSpacing.md),
-                    child: Text('Chưa có thông báo vận hành nào.'),
+                    child: Text('Không có thông báo phù hợp.'),
                   ),
                 );
               }
               return Column(
-                children: items
+                children: visible
                     .map(
                       (n) => Card(
                         child: ListTile(
+                          onTap: () => _handleNotificationTap(n),
                           leading: Icon(
                             n.isRead
                                 ? Icons.notifications_none_rounded
@@ -2028,6 +2372,12 @@ class _ControlAndNotificationsTabState
                             ),
                           ),
                           subtitle: Text(n.message),
+                          trailing: n.isActionRequired
+                              ? const _TinyBadge(
+                                  text: 'Cần xử lý',
+                                  color: AppColors.warning,
+                                )
+                              : null,
                         ),
                       ),
                     )

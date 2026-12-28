@@ -51,6 +51,108 @@ abstract final class GuestInvitationTokenParser {
   }
 }
 
+/// Detects public wedding announcement links such as
+/// `/announcements/:slug`, `/announcement/:slug`, `/bao-hy/:slug`,
+/// or `/public/weddings/:slug/announcement`.
+abstract final class GuestAnnouncementSlugParser {
+  static String? extractSlug(String rawInput) {
+    final trimmed = rawInput.trim();
+    if (trimmed.isEmpty) return null;
+
+    final uri = Uri.tryParse(trimmed);
+    final segments = uri != null && uri.hasScheme
+        ? uri.pathSegments.where((s) => s.isNotEmpty).toList()
+        : trimmed
+            .split('?')
+            .first
+            .split('#')
+            .first
+            .split('/')
+            .where((s) => s.isNotEmpty)
+            .toList();
+
+    for (var i = 0; i < segments.length; i++) {
+      final seg = segments[i].toLowerCase();
+      if ((seg == 'announcements' ||
+              seg == 'announcement' ||
+              seg == 'bao-hy' ||
+              seg == 'tin-vui') &&
+          i + 1 < segments.length) {
+        final slug = Uri.decodeComponent(segments[i + 1]).trim();
+        return slug.isEmpty ? null : slug;
+      }
+      if (seg == 'announcement' && i > 0) {
+        final prev = Uri.decodeComponent(segments[i - 1]).trim();
+        if (prev.isNotEmpty && prev.toLowerCase() != 'weddings') {
+          return prev;
+        }
+      }
+    }
+    return null;
+  }
+}
+
+final class PublicAnnouncementDetail extends Equatable {
+  const PublicAnnouncementDetail({
+    required this.slug,
+    required this.weddingTitle,
+    required this.headline,
+    required this.coupleNames,
+    required this.message,
+    this.ceremonyDateText,
+    this.coverImageUrl,
+    this.groomFamilyLabel,
+    this.brideFamilyLabel,
+    this.showFamilyInfo = false,
+    this.allowWishes = true,
+  });
+
+  factory PublicAnnouncementDetail.fromJson(
+    String fallbackSlug,
+    Map<String, dynamic> json,
+  ) {
+    final content = json['content'] is Map<String, dynamic>
+        ? json['content'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    return PublicAnnouncementDetail(
+      slug: (json['slug'] ?? fallbackSlug).toString(),
+      weddingTitle: (json['weddingTitle'] ?? 'Thiệp Báo Hỷ').toString(),
+      headline: (content['headline'] ?? 'Trân trọng báo tin vui').toString(),
+      coupleNames: (content['coupleNames'] ?? json['weddingTitle'] ?? '').toString(),
+      message: (content['message'] ?? '').toString(),
+      ceremonyDateText: content['ceremonyDateText'] as String?,
+      coverImageUrl: content['coverImageUrl'] as String?,
+      groomFamilyLabel: content['groomFamilyLabel'] as String?,
+      brideFamilyLabel: content['brideFamilyLabel'] as String?,
+      showFamilyInfo: content['showFamilyInfo'] == true,
+      allowWishes: content['allowWishes'] != false,
+    );
+  }
+
+  final String slug;
+  final String weddingTitle;
+  final String headline;
+  final String coupleNames;
+  final String message;
+  final String? ceremonyDateText;
+  final String? coverImageUrl;
+  final String? groomFamilyLabel;
+  final String? brideFamilyLabel;
+  final bool showFamilyInfo;
+  final bool allowWishes;
+
+  @override
+  List<Object?> get props => [
+        slug,
+        weddingTitle,
+        headline,
+        coupleNames,
+        message,
+        ceremonyDateText,
+        allowWishes,
+      ];
+}
+
 final class SavedGuestInvitation extends Equatable {
   const SavedGuestInvitation({
     required this.token,

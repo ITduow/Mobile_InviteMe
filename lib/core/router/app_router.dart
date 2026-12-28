@@ -7,6 +7,7 @@ import '../../features/auth/domain/entities/auth_session.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
+import '../../features/guest/presentation/screens/guest_announcement_screen.dart';
 import '../../features/guest/presentation/screens/guest_invitation_shell_screen.dart';
 import '../../features/guest/presentation/screens/guest_wallet_screen.dart';
 import '../../features/ops/presentation/screens/wedding_ops_shell_screen.dart';
@@ -79,6 +80,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: RouteNames.guestInvite,
         builder: (context, state) => GuestInvitationShellScreen(
           token: state.pathParameters['token'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: RoutePaths.guestAnnouncement,
+        name: RouteNames.guestAnnouncement,
+        builder: (context, state) => GuestAnnouncementScreen(
+          slug: state.pathParameters['slug'] ?? '',
         ),
       ),
       GoRoute(

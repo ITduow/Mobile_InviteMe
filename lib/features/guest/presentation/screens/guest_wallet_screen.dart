@@ -27,10 +27,19 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
   }
 
   void _openInvitation() {
+    final announcementSlug =
+        GuestAnnouncementSlugParser.extractSlug(_inputController.text);
+    if (announcementSlug != null && announcementSlug.isNotEmpty) {
+      setState(() => _inputError = null);
+      context.push(RoutePaths.guestAnnouncementPath(announcementSlug));
+      return;
+    }
+
     final token = GuestInvitationTokenParser.extractToken(_inputController.text);
     if (token == null || token.isEmpty) {
       setState(() {
-        _inputError = 'Hãy dán đường link thiệp hoặc mã thiệp mời hợp lệ.';
+        _inputError =
+            'Hãy dán đường link thiệp mời, thiệp báo hỷ hoặc mã thiệp hợp lệ.';
       });
       return;
     }
@@ -91,8 +100,8 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
                     textInputAction: TextInputAction.go,
                     onSubmitted: (_) => _openInvitation(),
                     decoration: InputDecoration(
-                      labelText: 'Link thiệp mời hoặc mã thiệp',
-                      hintText: 'https://inviteme.vn/invite/abc123...',
+                      labelText: 'Link thiệp mời, báo hỷ hoặc mã thiệp',
+                      hintText: 'https://inviteme.vn/invite/... hoặc /bao-hy/...',
                       errorText: _inputError,
                       prefixIcon: const Icon(Icons.link_rounded),
                       fillColor: Colors.white,

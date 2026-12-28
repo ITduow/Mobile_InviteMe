@@ -72,3 +72,28 @@ final opsCoHostsProvider = FutureProvider.autoDispose
     .family<List<OpsCoHostMember>, String>((ref, weddingId) {
   return ref.watch(opsRepositoryProvider).listCoHosts(weddingId);
 });
+
+final opsDeliverySummaryProvider = FutureProvider.autoDispose
+    .family<OpsDeliverySummary, ({String weddingId, String receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).getDeliverySummary(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
+final opsDeliveryGuestsProvider = FutureProvider.autoDispose
+    .family<List<OpsDeliveryGuestItem>, ({String weddingId, String? receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).listDeliveryGuests(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
+final opsUnreadCountProvider =
+    FutureProvider.autoDispose.family<int, String>((ref, weddingId) {
+  return ref.watch(opsRepositoryProvider).getUnreadNotificationCount(weddingId);
+});

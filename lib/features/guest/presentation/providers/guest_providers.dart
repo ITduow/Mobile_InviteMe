@@ -82,3 +82,13 @@ final guestWishesProvider = FutureProvider.autoDispose
     .family<List<GuestStoryWish>, String>((ref, slug) async {
   return ref.watch(guestRepositoryProvider).listWishes(slug);
 });
+
+final publicAnnouncementProvider = FutureProvider.autoDispose
+    .family<PublicAnnouncementDetail, String>((ref, slug) async {
+  return ref.watch(guestRepositoryProvider).getPublicAnnouncement(slug);
+});
+
+final announcementWishesProvider = FutureProvider.autoDispose
+    .family<List<GuestStoryWish>, String>((ref, slug) async {
+  return ref.watch(guestRepositoryProvider).listAnnouncementWishes(slug);
+});

@@ -308,6 +308,11 @@ final class OpsSeatingTable extends Equatable {
     required this.name,
     required this.capacity,
     this.side,
+    this.row,
+    this.column,
+    this.shape = 'round',
+    this.x,
+    this.y,
     required this.isReserve,
     required this.isOpen,
     required this.isExtraEmergency,
@@ -320,6 +325,11 @@ final class OpsSeatingTable extends Equatable {
   final String name;
   final int capacity;
   final String? side;
+  final int? row;
+  final int? column;
+  final String shape;
+  final double? x;
+  final double? y;
   final bool isReserve;
   final bool isOpen;
   final bool isExtraEmergency;
@@ -388,6 +398,8 @@ final class OpsSeatingPlan extends Equatable {
     required this.totalArrived,
     required this.arrivedUnseatedCount,
     this.unseatedArrived = const [],
+    this.brideTablesPerRow = 2,
+    this.groomTablesPerRow = 2,
   });
 
   factory OpsSeatingPlan.fromJson(Map<String, dynamic> json) {
@@ -402,6 +414,12 @@ final class OpsSeatingPlan extends Equatable {
     final rawArrivals = json['arrivalSeats'] is List
         ? json['arrivalSeats'] as List
         : const <dynamic>[];
+    final canvasLayout = json['canvasLayout'] is Map<String, dynamic>
+        ? json['canvasLayout'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final layoutTables = canvasLayout['tables'] is Map<String, dynamic>
+        ? canvasLayout['tables'] as Map<String, dynamic>
+        : const <String, dynamic>{};
 
     final placeById = <String, Map<String, dynamic>>{};
     for (final p in rawPlaces.whereType<Map<String, dynamic>>()) {
@@ -454,6 +472,9 @@ final class OpsSeatingPlan extends Equatable {
     var totalArrived = 0;
     final tables = rawTables.whereType<Map<String, dynamic>>().map((t) {
       final id = (t['id'] ?? '').toString();
+      final pos = layoutTables[id] is Map<String, dynamic>
+          ? layoutTables[id] as Map<String, dynamic>
+          : const <String, dynamic>{};
       final guests = (seatedByTable[id] ?? [])
         ..sort((a, b) => a.seatNumber.compareTo(b.seatNumber));
       final arrived = guests.where((g) => g.checkedIn).length;
@@ -464,6 +485,11 @@ final class OpsSeatingPlan extends Equatable {
         name: (t['name'] ?? '').toString(),
         capacity: (t['capacity'] as num?)?.toInt() ?? 10,
         side: t['side'] as String?,
+        row: (t['row'] as num?)?.toInt(),
+        column: (t['column'] as num?)?.toInt(),
+        shape: (pos['shape'] ?? t['shape'] ?? 'round').toString(),
+        x: (pos['x'] as num?)?.toDouble(),
+        y: (pos['y'] as num?)?.toDouble(),
         isReserve: t['isReserve'] == true,
         isOpen: t['reserveOpenedAt'] != null,
         isExtraEmergency: t['isExtraEmergency'] == true,
@@ -493,6 +519,10 @@ final class OpsSeatingPlan extends Equatable {
       totalArrived: totalArrived,
       arrivedUnseatedCount: unseated.length,
       unseatedArrived: unseated,
+      brideTablesPerRow:
+          (json['brideTablesPerRow'] as num?)?.toInt().clamp(1, 4) ?? 2,
+      groomTablesPerRow:
+          (json['groomTablesPerRow'] as num?)?.toInt().clamp(1, 4) ?? 2,
     );
   }
 
@@ -502,6 +532,8 @@ final class OpsSeatingPlan extends Equatable {
   final int totalArrived;
   final int arrivedUnseatedCount;
   final List<OpsUnseatedArrived> unseatedArrived;
+  final int brideTablesPerRow;
+  final int groomTablesPerRow;
 
   @override
   List<Object?> get props => [
@@ -511,6 +543,8 @@ final class OpsSeatingPlan extends Equatable {
         totalArrived,
         arrivedUnseatedCount,
         unseatedArrived,
+        brideTablesPerRow,
+        groomTablesPerRow,
       ];
 }
 
@@ -522,17 +556,46 @@ final class OpsNotificationItem extends Equatable {
     required this.message,
     required this.isRead,
     required this.createdAt,
+    this.category = 'UPDATES',
+    this.businessStatus,
   });
 
   factory OpsNotificationItem.fromJson(Map<String, dynamic> json) {
+    final type = (json['type'] ?? '').toString();
+    final data = json['data'] is Map<String, dynamic>
+        ? json['data'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final guestName = (data['guestName'] ?? data['giverName'] ?? '').toString();
+    final fallbackMsg = (json['message'] ?? json['body'] ?? '').toString();
+    final resolvedMessage = fallbackMsg.isNotEmpty
+        ? fallbackMsg
+        : guestName.isNotEmpty
+            ? '$guestName · $type'
+            : type;
     return OpsNotificationItem(
       id: (json['id'] ?? '').toString(),
-      type: (json['type'] ?? '').toString(),
-      title: (json['title'] ?? 'Thông báo').toString(),
-      message: (json['message'] ?? json['body'] ?? '').toString(),
+      type: type,
+      title: (json['title'] ?? _titleForType(type)).toString(),
+      message: resolvedMessage,
       isRead: json['readAt'] != null || json['isRead'] == true,
       createdAt: (json['createdAt'] ?? '').toString(),
+      category: (json['category'] ?? 'UPDATES').toString(),
+      businessStatus: json['businessStatus'] as String?,
     );
+  }
+
+  static String _titleForType(String type) {
+    return switch (type) {
+      'RSVP_CHANGE_REQUESTED' => 'Yêu cầu thay đổi RSVP',
+      'RSVP_SUBMITTED' || 'RSVP_UPDATED' => 'Cập nhật RSVP',
+      'VIP_GUEST_ARRIVED' => 'Khách VIP đã đến',
+      'CHECKIN_NO_SEAT' => 'Khách đã đến chưa có ghế',
+      'DUPLICATE_QR_ALERT' => 'Cảnh báo quét trùng QR',
+      'RESERVE_TABLE_OPENED' => 'Đã mở bàn dự phòng',
+      'ARRIVAL_PENDING_REVIEW' => 'Khách vãng lai chờ xếp chỗ',
+      'GIFT_CLAIMED' || 'GIFT_DESK_PENDING' || 'GIFT_UNMATCHED' => 'Cập nhật quà mừng',
+      _ => 'Thông báo vận hành',
+    };
   }
 
   final String id;
@@ -541,9 +604,82 @@ final class OpsNotificationItem extends Equatable {
   final String message;
   final bool isRead;
   final String createdAt;
+  final String category;
+  final String? businessStatus;
+
+  bool get isActionRequired =>
+      category == 'ACTION_REQUIRED' &&
+      (businessStatus == null || businessStatus == 'PENDING');
 
   @override
-  List<Object?> get props => [id, type, title, isRead, createdAt];
+  List<Object?> get props =>
+      [id, type, title, isRead, createdAt, category, businessStatus];
+}
+
+final class OpsDeliverySummary extends Equatable {
+  const OpsDeliverySummary({
+    required this.totalInvitations,
+    required this.onlineTotalCount,
+    required this.printedExportedCount,
+    required this.handDeliveredCount,
+    required this.notSentAnyCount,
+  });
+
+  factory OpsDeliverySummary.fromJson(Map<String, dynamic> json) {
+    return OpsDeliverySummary(
+      totalInvitations: (json['totalInvitations'] as num?)?.toInt() ?? 0,
+      onlineTotalCount: (json['onlineTotalCount'] as num?)?.toInt() ?? 0,
+      printedExportedCount:
+          (json['printedExportedCount'] as num?)?.toInt() ?? 0,
+      handDeliveredCount: (json['handDeliveredCount'] as num?)?.toInt() ?? 0,
+      notSentAnyCount: (json['notSentAnyCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final int totalInvitations;
+  final int onlineTotalCount;
+  final int printedExportedCount;
+  final int handDeliveredCount;
+  final int notSentAnyCount;
+
+  @override
+  List<Object?> get props => [
+        totalInvitations,
+        onlineTotalCount,
+        printedExportedCount,
+        handDeliveredCount,
+        notSentAnyCount,
+      ];
+}
+
+final class OpsDeliveryGuestItem extends Equatable {
+  const OpsDeliveryGuestItem({
+    required this.guestId,
+    required this.recipientName,
+    this.phone,
+    required this.handDelivered,
+    required this.deliveryPreference,
+  });
+
+  factory OpsDeliveryGuestItem.fromJson(Map<String, dynamic> json) {
+    return OpsDeliveryGuestItem(
+      guestId: (json['id'] ?? json['guestId'] ?? '').toString(),
+      recipientName: (json['recipientName'] ?? 'Khách mời').toString(),
+      phone: json['phone'] as String?,
+      handDelivered: json['handDelivered'] == true,
+      deliveryPreference: (json['deliveryPreference'] ?? 'UNASSIGNED').toString(),
+    );
+  }
+
+  final String guestId;
+  final String recipientName;
+  final String? phone;
+  final bool handDelivered;
+  final String deliveryPreference;
+
+  @override
+  List<Object?> get props =>
+      [guestId, recipientName, phone, handDelivered, deliveryPreference];
 }
 
 final class OpsRsvpChangeRequest extends Equatable {

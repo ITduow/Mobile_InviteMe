@@ -249,6 +249,61 @@ final class GuestRepository {
     }
   }
 
+  Future<PublicAnnouncementDetail> getPublicAnnouncement(String slug) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.publicAnnouncement(slug),
+        options: _publicOptions,
+      );
+      return PublicAnnouncementDetail.fromJson(
+        slug,
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<List<GuestStoryWish>> listAnnouncementWishes(String slug) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.publicAnnouncementWishes(slug),
+        options: _publicOptions,
+      );
+      final list =
+          response.data is List ? response.data as List : const <dynamic>[];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(GuestStoryWish.fromJson)
+          .toList();
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<GuestStoryWish> addAnnouncementWish({
+    required String slug,
+    required String name,
+    required String message,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.publicAnnouncementWishes(slug),
+        data: {'name': name.trim(), 'message': message.trim()},
+        options: _publicOptions,
+      );
+      return GuestStoryWish.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
   List<SavedGuestInvitation> loadSavedInvitations() {
     final storage = _localStorage;
     if (storage == null) return const [];

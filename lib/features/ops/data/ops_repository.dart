@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/error/error_mapper.dart';
+import '../../../core/offline/offline_queue_service.dart';
 import '../domain/ops_models.dart';
 
 final class OpsRepository {
@@ -203,6 +204,7 @@ final class OpsRepository {
     int? amountVnd,
     String? itemName,
     String? note,
+    String? idempotencyKey,
   }) async {
     try {
       await _dio.post<Object?>(
@@ -218,7 +220,7 @@ final class OpsRepository {
         },
         options: Options(
           headers: {
-            'Idempotency-Key':
+            'Idempotency-Key': idempotencyKey ??
                 'mobile_desk_gift_${DateTime.now().millisecondsSinceEpoch}',
           },
         ),
@@ -558,6 +560,135 @@ final class OpsRepository {
       );
     } catch (error) {
       throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsDeliverySummary> getDeliverySummary({
+    required String weddingId,
+    required String receptionId,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.deliverySummary(weddingId, receptionId),
+      );
+      return OpsDeliverySummary.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<List<OpsDeliveryGuestItem>> listDeliveryGuests({
+    required String weddingId,
+    String? receptionId,
+    String? search,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.planningGuests(weddingId, receptionId),
+        queryParameters: {
+          'page': 1,
+          'pageSize': 50,
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+        },
+      );
+      final data = response.data;
+      final list = data is Map<String, dynamic> && data['items'] is List
+          ? data['items'] as List
+          : data is List
+              ? data
+              : const <dynamic>[];
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(OpsDeliveryGuestItem.fromJson)
+          .toList();
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<void> setHandDelivery({
+    required String weddingId,
+    required String receptionId,
+    required List<String> guestIds,
+    required bool delivered,
+  }) async {
+    try {
+      await _dio.put<Object?>(
+        ApiEndpoints.handDelivery(weddingId, receptionId),
+        data: {
+          'guestIds': guestIds,
+          'delivered': delivered,
+        },
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<int> getUnreadNotificationCount(String weddingId) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.unreadNotifications,
+        queryParameters: {'weddingId': weddingId},
+      );
+      final data = response.data;
+      if (data is Map<String, dynamic>) {
+        return (data['count'] as num?)?.toInt() ?? 0;
+      }
+      return 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    try {
+      await _dio.post<Object?>(
+        ApiEndpoints.markNotificationRead(notificationId),
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<void> executeOfflineOperation(OfflineOperation op) async {
+    switch (op.type) {
+      case OfflineOpType.checkIn:
+        final placeIds = op.payload['placeIds'] is List
+            ? (op.payload['placeIds'] as List)
+                .map((e) => e.toString())
+                .toList()
+            : const <String>[];
+        await checkInPlaces(
+          weddingId: op.weddingId,
+          receptionId: op.receptionId,
+          guestId: (op.payload['guestId'] ?? '').toString(),
+          placeIds: placeIds,
+        );
+      case OfflineOpType.walkIn:
+        await recordWalkIn(
+          weddingId: op.weddingId,
+          receptionId: op.receptionId,
+          clientId: (op.payload['clientId'] ?? op.id).toString(),
+          guestName: (op.payload['guestName'] ?? 'Khách vãng lai').toString(),
+          peopleCount: (op.payload['peopleCount'] as num?)?.toInt() ?? 1,
+        );
+      case OfflineOpType.giftDesk:
+        await recordGift(
+          weddingId: op.weddingId,
+          receptionId: op.receptionId,
+          giverName: (op.payload['giverName'] ?? '').toString(),
+          method: (op.payload['method'] ?? 'CASH').toString(),
+          amountVnd: (op.payload['amountVnd'] as num?)?.toInt(),
+          itemName: op.payload['itemName'] as String?,
+          note: op.payload['note'] as String?,
+          idempotencyKey: op.id,
+        );
     }
   }
 
