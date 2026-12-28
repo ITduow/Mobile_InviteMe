@@ -25,6 +25,14 @@ class _UnauthenticatedAuthRepository implements AuthRepository {
   Future<void> logout() async {}
 
   @override
+  Future<AuthSession> updateDisplayName({
+    required AuthSession currentSession,
+    required String displayName,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<AuthSession?> restoreSession() async => null;
 }
 

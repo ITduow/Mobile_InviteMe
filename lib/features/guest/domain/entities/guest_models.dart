@@ -464,6 +464,57 @@ final class GuestStoryWish extends Equatable {
   List<Object?> get props => [id, name, message, createdAt, likeCount];
 }
 
+final class GuestRsvpParticipant extends Equatable {
+  const GuestRsvpParticipant({
+    required this.id,
+    required this.fullName,
+    required this.attendanceStatus,
+    this.guestId,
+  });
+
+  factory GuestRsvpParticipant.fromJson(Map<String, dynamic> json) {
+    return GuestRsvpParticipant(
+      id: (json['id'] ?? '').toString(),
+      fullName: (json['fullName'] ?? '').toString(),
+      attendanceStatus: (json['attendanceStatus'] ?? 'PENDING').toString(),
+      guestId: json['guestId']?.toString(),
+    );
+  }
+
+  final String id;
+  final String fullName;
+  final String attendanceStatus;
+  final String? guestId;
+
+  @override
+  List<Object?> get props => [id, fullName, attendanceStatus, guestId];
+}
+
+final class GuestRsvpAttendeeInput extends Equatable {
+  const GuestRsvpAttendeeInput({
+    this.participantId,
+    this.guestId,
+    required this.fullName,
+    required this.decision,
+  });
+
+  final String? participantId;
+  final String? guestId;
+  final String fullName;
+  final String decision;
+
+  Map<String, dynamic> toJson() => {
+        if (participantId != null && participantId!.isNotEmpty)
+          'participantId': participantId,
+        if (guestId != null && guestId!.isNotEmpty) 'guestId': guestId,
+        'fullName': fullName.trim(),
+        'decision': decision,
+      };
+
+  @override
+  List<Object?> get props => [participantId, guestId, fullName, decision];
+}
+
 final class GuestRsvpData extends Equatable {
   const GuestRsvpData({
     required this.version,
@@ -471,29 +522,65 @@ final class GuestRsvpData extends Equatable {
     required this.expectedPeople,
     required this.confirmedPartySize,
     this.note,
+    this.dietaryNote,
     this.isLocked = false,
     this.hasResponded = false,
     this.pendingApproval = false,
     this.recipientName,
+    this.thankYouMessage,
+    this.receiptNotice,
+    this.autoApproveExtraRemaining = 0,
+    this.allowExtraSlotRequests = true,
+    this.participants = const [],
+    this.pendingExtraNames = const [],
   });
 
   factory GuestRsvpData.fromJson(Map<String, dynamic> json) {
     final statusRaw = (json['status'] ?? 'PENDING').toString().toUpperCase();
+    final rawParticipants = json['participants'] is List
+        ? json['participants'] as List
+        : const <dynamic>[];
+    final participants = rawParticipants
+        .whereType<Map<String, dynamic>>()
+        .map(GuestRsvpParticipant.fromJson)
+        .toList();
+    final pendingReq = json['pendingRequest'] is Map<String, dynamic>
+        ? json['pendingRequest'] as Map<String, dynamic>
+        : null;
+    final rawExtras = pendingReq != null && pendingReq['extraAttendees'] is List
+        ? pendingReq['extraAttendees'] as List
+        : const <dynamic>[];
+    final pendingExtras = rawExtras
+        .whereType<Map<String, dynamic>>()
+        .map((e) => (e['fullName'] ?? '').toString().trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+
     return GuestRsvpData(
       version: (json['version'] as num?)?.toInt() ?? 0,
       status: statusRaw,
-      expectedPeople: (json['expectedPeople'] as num?)?.toInt() ??
+      expectedPeople: (json['maxPeople'] as num?)?.toInt() ??
+          (json['expectedPeople'] as num?)?.toInt() ??
           (json['expectedPartySize'] as num?)?.toInt() ??
-          1,
+          (participants.isNotEmpty ? participants.length : 1),
       confirmedPartySize: (json['confirmedPartySize'] as num?)?.toInt() ??
           (json['partySize'] as num?)?.toInt() ??
           1,
       note: json['note'] as String?,
+      dietaryNote: json['dietaryNote'] as String?,
       isLocked: json['isLocked'] == true || json['locked'] == true,
-      hasResponded: statusRaw != 'PENDING',
-      pendingApproval: json['pendingApproval'] == true ||
+      hasResponded: json['rsvpId'] != null || statusRaw != 'PENDING',
+      pendingApproval: pendingReq != null ||
+          json['pendingApproval'] == true ||
           json['hasPendingChangeRequest'] == true,
       recipientName: json['recipientName'] as String?,
+      thankYouMessage: json['thankYouMessage'] as String?,
+      receiptNotice: (json['receiptNotice'] ?? json['message']) as String?,
+      autoApproveExtraRemaining:
+          (json['autoApproveExtraRemaining'] as num?)?.toInt() ?? 0,
+      allowExtraSlotRequests: json['allowExtraSlotRequests'] != false,
+      participants: participants,
+      pendingExtraNames: pendingExtras,
     );
   }
 
@@ -502,10 +589,17 @@ final class GuestRsvpData extends Equatable {
   final int expectedPeople;
   final int confirmedPartySize;
   final String? note;
+  final String? dietaryNote;
   final bool isLocked;
   final bool hasResponded;
   final bool pendingApproval;
   final String? recipientName;
+  final String? thankYouMessage;
+  final String? receiptNotice;
+  final int autoApproveExtraRemaining;
+  final bool allowExtraSlotRequests;
+  final List<GuestRsvpParticipant> participants;
+  final List<String> pendingExtraNames;
 
   @override
   List<Object?> get props => [
@@ -514,8 +608,13 @@ final class GuestRsvpData extends Equatable {
         expectedPeople,
         confirmedPartySize,
         note,
+        dietaryNote,
         isLocked,
         pendingApproval,
+        autoApproveExtraRemaining,
+        allowExtraSlotRequests,
+        participants,
+        pendingExtraNames,
       ];
 }
 

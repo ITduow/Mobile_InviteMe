@@ -51,6 +51,100 @@ final class OpsRepository {
     }
   }
 
+  Future<OpsSeatLookupResult> lookupByGuestId({
+    required String weddingId,
+    String? receptionId,
+    required String guestId,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.planningGuestDetail(weddingId, receptionId, guestId),
+      );
+      final data = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : const <String, dynamic>{};
+      final rawPlaces =
+          data['places'] is List ? data['places'] as List : const <dynamic>[];
+      final places = rawPlaces.whereType<Map<String, dynamic>>().map((p) {
+        final person = p['person'] is Map<String, dynamic>
+            ? p['person'] as Map<String, dynamic>
+            : null;
+        final seat = p['seat'] is Map<String, dynamic>
+            ? p['seat'] as Map<String, dynamic>
+            : null;
+        final status = (person?['attendanceStatus'] ??
+                p['rsvpStatus'] ??
+                p['status'] ??
+                'PENDING')
+            .toString();
+        return OpsLookupPlace(
+          placeId: (p['id'] ?? p['placeId'] ?? '').toString(),
+          position: (p['position'] as num?)?.toInt() ?? 1,
+          personName:
+              (person?['fullName'] ?? p['personName'] ?? p['fullName']) as String?,
+          tableName:
+              (seat?['tableName'] ?? p['tableName'] ?? p['table']) as String?,
+          seatNumber:
+              ((seat?['seatNumber'] ?? p['seatNumber']) as num?)?.toInt(),
+          rsvpStatus: status,
+          checkedIn: p['isCheckedIn'] == true || p['checkedIn'] == true,
+          eligible: status != 'DECLINED',
+        );
+      }).toList();
+      return OpsSeatLookupResult(
+        guestId: (data['id'] ?? guestId).toString(),
+        recipientName: (data['recipientName'] ?? 'Khách mời').toString(),
+        honorific: data['honorific'] as String?,
+        places: places,
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<void> voidCheckIn({
+    required String weddingId,
+    String? receptionId,
+    required String placeId,
+    required String reason,
+  }) async {
+    try {
+      await _dio.post<Object?>(
+        ApiEndpoints.voidCheckIn(weddingId, receptionId, placeId),
+        data: {'reason': reason.trim()},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingPlan> movePlacesToTable({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    required List<String> placeIds,
+    required String tableId,
+  }) async {
+    try {
+      final response = await _dio.patch<Object?>(
+        ApiEndpoints.seatingPlan(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'action': 'MOVE_PLACES',
+          'placeIds': placeIds,
+          'tableId': tableId,
+        },
+      );
+      return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
   Future<void> checkInPlaces({
     required String weddingId,
     String? receptionId,

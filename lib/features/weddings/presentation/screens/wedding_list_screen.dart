@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/error/app_failure.dart';
+import '../../../../core/offline/offline_queue_service.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/theme_mode_provider.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -36,6 +38,11 @@ class WeddingListScreen extends ConsumerWidget {
             tooltip: 'Ví thiệp khách mời',
             icon: const Icon(Icons.qr_code_2_rounded),
             onPressed: () => context.push(RoutePaths.guestWallet),
+          ),
+          IconButton(
+            tooltip: 'Cài đặt & Hồ sơ',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => _showSettingsSheet(context, ref),
           ),
           IconButton(
             tooltip: 'Đăng xuất',
@@ -378,5 +385,162 @@ class WeddingListScreen extends ConsumerWidget {
       ),
     );
     ctrl.dispose();
+  }
+
+  Future<void> _showSettingsSheet(BuildContext context, WidgetRef ref) async {
+    final session = ref.read(authSessionProvider).valueOrNull;
+    final nameController = TextEditingController(
+      text: session?.user.fullName ?? '',
+    );
+    var savingName = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetCtx) => Consumer(
+        builder: (context, sheetRef, _) {
+          final mode = sheetRef.watch(themeModeProvider);
+          final queue = sheetRef.watch(offlineQueueProvider);
+          return StatefulBuilder(
+            builder: (context, setSheet) => Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                MediaQuery.of(context).viewInsets.bottom + AppSpacing.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Cài đặt & Hồ sơ cá nhân',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  if (session != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      session.user.email,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: nameController,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              labelText: 'Tên hiển thị',
+                              prefixIcon: Icon(Icons.badge_outlined),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        FilledButton(
+                          onPressed: savingName
+                              ? null
+                              : () async {
+                                  final next = nameController.text.trim();
+                                  if (next.isEmpty) return;
+                                  setSheet(() => savingName = true);
+                                  try {
+                                    await sheetRef
+                                        .read(authSessionProvider.notifier)
+                                        .updateDisplayName(next);
+                                    if (context.mounted) {
+                                      context.showSnackBar(
+                                        'Đã cập nhật tên hiển thị!',
+                                      );
+                                    }
+                                  } on AppFailure catch (f) {
+                                    if (context.mounted) {
+                                      context.showSnackBar(
+                                        f.message,
+                                        isError: true,
+                                      );
+                                    }
+                                  } finally {
+                                    if (context.mounted) {
+                                      setSheet(() => savingName = false);
+                                    }
+                                  }
+                                },
+                          child: Text(savingName ? '...' : 'Lưu'),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'Giao diện (Sáng / Tối)',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  SegmentedButton<ThemeMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        icon: Icon(Icons.brightness_auto_rounded, size: 16),
+                        label: Text('Hệ thống'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        icon: Icon(Icons.light_mode_outlined, size: 16),
+                        label: Text('Sáng'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        icon: Icon(Icons.dark_mode_outlined, size: 16),
+                        label: Text('Tối'),
+                      ),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (selected) {
+                      sheetRef
+                          .read(themeModeProvider.notifier)
+                          .setMode(selected.first);
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          queue.isEmpty
+                              ? 'Hàng đợi thao tác offline đang trống.'
+                              : 'Đang lưu ${queue.length} thao tác chờ đồng bộ.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      if (queue.isNotEmpty)
+                        TextButton(
+                          onPressed: () async {
+                            await sheetRef
+                                .read(offlineQueueProvider.notifier)
+                                .clear();
+                            if (context.mounted) {
+                              context.showSnackBar(
+                                'Đã xóa toàn bộ hàng đợi offline.',
+                              );
+                            }
+                          },
+                          child: const Text('Xóa hàng đợi'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    nameController.dispose();
   }
 }

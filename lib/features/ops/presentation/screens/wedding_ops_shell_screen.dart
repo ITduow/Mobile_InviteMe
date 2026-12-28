@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +9,7 @@ import '../../../../core/offline/offline_queue_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
+import '../../../../core/utils/vietnamese_text.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../../weddings/domain/wedding_models.dart';
 import '../../../weddings/presentation/providers/wedding_providers.dart';
@@ -30,11 +33,131 @@ class WeddingOpsShellScreen extends ConsumerStatefulWidget {
       _WeddingOpsShellScreenState();
 }
 
-class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
+class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen>
+    with WidgetsBindingObserver {
   int _tabIndex = 0;
   bool _syncingOffline = false;
+  bool _liveAutoRefresh = true;
+  bool _appInForeground = true;
+  Timer? _liveTimer;
 
-  Future<void> _syncOfflineQueue() async {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startLiveTimer();
+  }
+
+  @override
+  void dispose() {
+    _liveTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _appInForeground) return;
+    _appInForeground = resumed;
+    if (resumed) {
+      if (_liveAutoRefresh) {
+        _triggerLiveRefresh();
+        _startLiveTimer();
+      }
+    } else {
+      _liveTimer?.cancel();
+      _liveTimer = null;
+    }
+  }
+
+  void _startLiveTimer() {
+    _liveTimer?.cancel();
+    if (!_liveAutoRefresh) return;
+    _liveTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (!mounted || !_appInForeground || !_liveAutoRefresh) return;
+      _triggerLiveRefresh();
+    });
+  }
+
+  void _toggleLiveRefresh() {
+    setState(() => _liveAutoRefresh = !_liveAutoRefresh);
+    if (_liveAutoRefresh) {
+      _triggerLiveRefresh();
+      _startLiveTimer();
+    } else {
+      _liveTimer?.cancel();
+      _liveTimer = null;
+    }
+  }
+
+  void _triggerLiveRefresh() {
+    final receptions =
+        ref.read(receptionsListProvider(widget.weddingId)).valueOrNull ??
+            const <ReceptionSummary>[];
+    final selectedId = ref.read(selectedReceptionIdProvider(widget.weddingId));
+    final activeReceptionId = receptions.isEmpty
+        ? null
+        : receptions
+            .firstWhere(
+              (r) => r.id == selectedId,
+              orElse: () => receptions.first,
+            )
+            .id;
+
+    ref.invalidate(opsUnreadCountProvider(widget.weddingId));
+
+    final access = ref
+        .read(
+          weddingAccessProvider(
+            (weddingId: widget.weddingId, receptionId: activeReceptionId),
+          ),
+        )
+        .valueOrNull;
+    if (access != null) {
+      final tabs = access.allowedTabs();
+      if (tabs.isNotEmpty) {
+        final activeTab = tabs[_tabIndex.clamp(0, tabs.length - 1)];
+        final key = (
+          weddingId: widget.weddingId,
+          receptionId: activeReceptionId,
+        );
+        switch (activeTab) {
+          case OpsTab.seating:
+            ref.invalidate(opsSeatingPlanProvider(key));
+          case OpsTab.walkin:
+            ref.invalidate(opsArrivalsProvider(key));
+            ref.invalidate(opsSeatingPlanProvider(key));
+          case OpsTab.gifts:
+            if (access.canViewGiftTotals) {
+              ref.invalidate(opsGiftSummaryProvider(widget.weddingId));
+              ref.invalidate(opsGiftListProvider(widget.weddingId));
+            }
+          case OpsTab.control:
+            ref.invalidate(opsNotificationsProvider(widget.weddingId));
+            ref.invalidate(opsRsvpRequestsProvider(key));
+            if (activeReceptionId != null) {
+              ref.invalidate(
+                opsPostReceptionSummaryProvider(
+                  (weddingId: widget.weddingId, receptionId: activeReceptionId),
+                ),
+              );
+            }
+          case OpsTab.checkin:
+            ref.invalidate(opsSeatingPlanProvider(key));
+        }
+      }
+    }
+
+    final hasPendingOffline = ref
+        .read(offlineQueueProvider)
+        .any((op) => op.weddingId == widget.weddingId);
+    if (hasPendingOffline && !_syncingOffline) {
+      unawaited(_syncOfflineQueue(silent: true));
+    }
+  }
+
+  Future<void> _syncOfflineQueue({bool silent = false}) async {
     if (_syncingOffline) return;
     setState(() => _syncingOffline = true);
     try {
@@ -42,12 +165,12 @@ class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
       final result = await ref
           .read(offlineQueueProvider.notifier)
           .syncAll(repo.executeOfflineOperation, weddingId: widget.weddingId);
-      if (mounted) {
+      if (mounted && (!silent || result.synced > 0)) {
         context.showSnackBar(
           result.failed == 0
               ? 'Đã đồng bộ xong ${result.synced} thao tác offline!'
               : 'Đã đồng bộ ${result.synced}, còn ${result.failed} thao tác chưa gửi được.',
-          isError: result.failed > 0,
+          isError: !silent && result.failed > 0,
         );
       }
     } finally {
@@ -101,6 +224,31 @@ class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
           ],
         ),
         actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: ActionChip(
+              visualDensity: VisualDensity.compact,
+              tooltip: _liveAutoRefresh
+                  ? 'Đang tự động làm mới mỗi 20s (chạm để tạm dừng)'
+                  : 'Đã tạm dừng Live (chạm để bật lại)',
+              avatar: Icon(
+                _liveAutoRefresh
+                    ? Icons.sensors_rounded
+                    : Icons.sensors_off_rounded,
+                size: 15,
+                color: _liveAutoRefresh ? AppColors.success : Colors.grey,
+              ),
+              label: Text(
+                _liveAutoRefresh ? 'Live' : 'Tạm dừng',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: _liveAutoRefresh ? AppColors.success : Colors.grey,
+                ),
+              ),
+              onPressed: _toggleLiveRefresh,
+            ),
+          ),
           if (accessAsync.valueOrNull != null)
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.sm),
@@ -208,6 +356,9 @@ class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen> {
                   OpsTab.checkin => _CheckInTab(
                       weddingId: widget.weddingId,
                       receptionId: activeReceptionId,
+                      onJumpToSeating: tabs.contains(OpsTab.seating)
+                          ? () => _selectTab(tabs, OpsTab.seating)
+                          : null,
                     ),
                   OpsTab.walkin => _WalkInAndReserveTab(
                       weddingId: widget.weddingId,
@@ -291,10 +442,12 @@ class _CheckInTab extends ConsumerStatefulWidget {
   const _CheckInTab({
     required this.weddingId,
     required this.receptionId,
+    this.onJumpToSeating,
   });
 
   final String weddingId;
   final String? receptionId;
+  final VoidCallback? onJumpToSeating;
 
   @override
   ConsumerState<_CheckInTab> createState() => _CheckInTabState();
@@ -368,6 +521,101 @@ class _CheckInTabState extends ConsumerState<_CheckInTab> {
     }
   }
 
+  Future<void> _lookupGuestById(String guestId) async {
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+    });
+    try {
+      final result = await ref.read(opsRepositoryProvider).lookupByGuestId(
+            weddingId: widget.weddingId,
+            receptionId: widget.receptionId,
+            guestId: guestId,
+          );
+      setState(() {
+        _lookupResult = result;
+        _selectedPlaceIds = result.places
+            .where((p) => p.eligible && !p.checkedIn)
+            .map((p) => p.placeId)
+            .toSet();
+      });
+    } on AppFailure catch (f) {
+      setState(() => _statusMessage = f.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _voidPlaceCheckIn(OpsLookupPlace place) async {
+    final lookup = _lookupResult;
+    if (lookup == null) return;
+    final reasonCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hủy check-in khách'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Hủy trạng thái đã đến của "${place.personName?.isNotEmpty == true ? place.personName! : 'Suất #${place.position}'}"?',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: reasonCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Lý do hủy (tùy chọn)',
+                hintText: 'VD: Quét nhầm mã vé',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Đóng'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Hủy check-in'),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (ok != true) return;
+
+    setState(() => _busy = true);
+    try {
+      await ref.read(opsRepositoryProvider).voidCheckIn(
+            weddingId: widget.weddingId,
+            receptionId: widget.receptionId,
+            placeId: place.placeId,
+            reason: reason.isEmpty ? 'Quét nhầm tại cổng' : reason,
+          );
+      if (mounted) {
+        context.showSnackBar('Đã hủy check-in thành công.');
+      }
+      if (lookup.guestId.isNotEmpty) {
+        await _lookupGuestById(lookup.guestId);
+      } else if (_codeController.text.trim().isNotEmpty) {
+        await _lookupCode();
+      }
+      ref.invalidate(
+        opsSeatingPlanProvider(
+          (weddingId: widget.weddingId, receptionId: widget.receptionId),
+        ),
+      );
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _confirmCheckIn() async {
     final lookup = _lookupResult;
     if (lookup == null || _selectedPlaceIds.isEmpty) return;
@@ -383,7 +631,11 @@ class _CheckInTabState extends ConsumerState<_CheckInTab> {
       context.showSnackBar(
         'Đã check-in ${_selectedPlaceIds.length} khách cho ${lookup.recipientName}!',
       );
-      await _lookupCode();
+      if (_codeController.text.trim().isNotEmpty) {
+        await _lookupCode();
+      } else if (lookup.guestId.isNotEmpty) {
+        await _lookupGuestById(lookup.guestId);
+      }
       ref.invalidate(
         opsSeatingPlanProvider(
           (weddingId: widget.weddingId, receptionId: widget.receptionId),
@@ -520,9 +772,44 @@ class _CheckInTabState extends ConsumerState<_CheckInTab> {
                   const SizedBox(height: AppSpacing.sm),
                   ..._lookupResult!.places.map((p) {
                     final checked = _selectedPlaceIds.contains(p.placeId);
+                    final subtitleText = [
+                      if (p.tableName != null)
+                        'Bàn ${p.tableName}${p.seatNumber != null ? " · Ghế ${p.seatNumber}" : ""}'
+                      else
+                        'Chưa xếp bàn',
+                      if (p.checkedIn) 'Đã check-in' else p.rsvpStatus,
+                    ].join(' · ');
+                    final titleText = p.personName?.isNotEmpty == true
+                        ? p.personName!
+                        : 'Suất #${p.position} (chưa điền tên)';
+
+                    if (p.checkedIn) {
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.success,
+                        ),
+                        title: Text(titleText),
+                        subtitle: Text(subtitleText),
+                        trailing: TextButton.icon(
+                          onPressed: _busy ? null : () => _voidPlaceCheckIn(p),
+                          icon: const Icon(
+                            Icons.undo_rounded,
+                            size: 16,
+                            color: AppColors.error,
+                          ),
+                          label: const Text(
+                            'Hủy',
+                            style: TextStyle(color: AppColors.error),
+                          ),
+                        ),
+                      );
+                    }
+
                     return CheckboxListTile(
-                      value: p.checkedIn || checked,
-                      onChanged: p.checkedIn || !p.eligible
+                      value: checked,
+                      onChanged: !p.eligible
                           ? null
                           : (val) {
                               setState(() {
@@ -534,33 +821,35 @@ class _CheckInTabState extends ConsumerState<_CheckInTab> {
                               });
                             },
                       contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        p.personName?.isNotEmpty == true
-                            ? p.personName!
-                            : 'Suất #${p.position} (chưa điền tên)',
-                      ),
-                      subtitle: Text(
-                        [
-                          if (p.tableName != null)
-                            'Bàn ${p.tableName}${p.seatNumber != null ? " · Ghế ${p.seatNumber}" : ""}'
-                          else
-                            'Chưa xếp bàn',
-                          if (p.checkedIn) 'Đã check-in' else p.rsvpStatus,
-                        ].join(' · '),
-                      ),
+                      title: Text(titleText),
+                      subtitle: Text(subtitleText),
                     );
                   }),
                   const SizedBox(height: AppSpacing.sm),
-                  FilledButton.icon(
-                    onPressed: _busy || _selectedPlaceIds.isEmpty
-                        ? null
-                        : _confirmCheckIn,
-                    icon: const Icon(Icons.check_circle_outline_rounded),
-                    label: Text(
-                      _selectedPlaceIds.isEmpty
-                          ? 'Đã check-in đủ'
-                          : 'Xác nhận Check-in (${_selectedPlaceIds.length})',
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _busy || _selectedPlaceIds.isEmpty
+                              ? null
+                              : _confirmCheckIn,
+                          icon: const Icon(Icons.check_circle_outline_rounded),
+                          label: Text(
+                            _selectedPlaceIds.isEmpty
+                                ? 'Đã check-in đủ'
+                                : 'Check-in (${_selectedPlaceIds.length})',
+                          ),
+                        ),
+                      ),
+                      if (widget.onJumpToSeating != null) ...[
+                        const SizedBox(width: AppSpacing.xs),
+                        OutlinedButton.icon(
+                          onPressed: widget.onJumpToSeating,
+                          icon: const Icon(Icons.map_outlined, size: 18),
+                          label: const Text('Sơ đồ'),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
@@ -606,6 +895,7 @@ class _CheckInTabState extends ConsumerState<_CheckInTab> {
                   ..._searchResults.map(
                     (g) => ListTile(
                       contentPadding: EdgeInsets.zero,
+                      onTap: _busy ? null : () => _lookupGuestById(g.guestId),
                       title: Text(
                         [
                           if (g.honorific != null && g.honorific!.isNotEmpty)
@@ -620,6 +910,10 @@ class _CheckInTabState extends ConsumerState<_CheckInTab> {
                           if (g.tableNames.isNotEmpty)
                             'Bàn: ${g.tableNames.join(", ")}',
                         ].join(' · '),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.primary,
                       ),
                     ),
                   ),
@@ -1243,7 +1537,113 @@ class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
   bool _canvasMode = false;
   bool _busy = false;
 
+  Future<void> _openReserveFromCanvas(
+    BuildContext sheetCtx,
+    OpsSeatingTable table,
+  ) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(opsRepositoryProvider).openReserveTable(
+            weddingId: widget.weddingId,
+            receptionId: widget.receptionId,
+            tableId: table.id,
+          );
+      if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+      _refresh();
+      ref.invalidate(
+        opsArrivalsProvider(
+          (weddingId: widget.weddingId, receptionId: widget.receptionId),
+        ),
+      );
+      if (mounted) {
+        context.showSnackBar('Đã mở bàn dự phòng ${table.name}!');
+      }
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _promptAssignUnseated(
+    OpsUnseatedArrived person,
+    OpsSeatingPlan plan,
+  ) async {
+    final available = plan.tables
+        .where((t) => (!t.isReserve || t.isOpen) && t.assignedCount < t.capacity)
+        .toList();
+    if (available.isEmpty) {
+      context.showSnackBar(
+        'Các bàn hiện đã đầy. Hãy mở thêm bàn dự phòng trước.',
+        isError: true,
+      );
+      return;
+    }
+
+    var targetTableId = available.first.id;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: Text('Xếp ghế cho ${person.name}'),
+          content: DropdownButtonFormField<String>(
+            initialValue: targetTableId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Chọn bàn còn chỗ'),
+            items: available
+                .map(
+                  (t) => DropdownMenuItem(
+                    value: t.id,
+                    child: Text(
+                      '${t.name} (còn ${t.capacity - t.assignedCount}/${t.capacity} ghế)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) {
+              if (v != null) setDialog(() => targetTableId = v);
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Xếp vào bàn'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+
+    setState(() => _busy = true);
+    try {
+      await ref.read(opsRepositoryProvider).movePlacesToTable(
+            weddingId: widget.weddingId,
+            receptionId: widget.receptionId,
+            expectedVersion: plan.version,
+            placeIds: [person.placeId],
+            tableId: targetTableId,
+          );
+      _refresh();
+      if (mounted) {
+        context.showSnackBar('Đã xếp ghế cho ${person.name}!');
+      }
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _showTableSheet(OpsSeatingTable table) {
+    final canOpenReserve = table.isReserve &&
+        !table.isOpen &&
+        widget.access.can(WeddingPermissions.checkinManage);
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -1264,6 +1664,16 @@ class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
                     fontWeight: FontWeight.w700,
                   ),
             ),
+            if (canOpenReserve) ...[
+              const SizedBox(height: AppSpacing.sm),
+              FilledButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _openReserveFromCanvas(ctx, table),
+                icon: const Icon(Icons.event_seat_rounded),
+                label: const Text('Mở bàn dự phòng ngay'),
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             if (table.guests.isEmpty)
               const Padding(
@@ -1525,7 +1935,7 @@ class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
       value: planAsync,
       onRetry: _refresh,
       data: (plan) {
-        final q = _query.trim().toLowerCase();
+        final q = _query.trim();
         final filtered = plan.tables.where((t) {
           if (_filter == 'READY' && !t.isReady) return false;
           if (_filter == 'SPARSE' &&
@@ -1534,8 +1944,8 @@ class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
           }
           if (_filter == 'RESERVE' && !t.isReserve) return false;
           if (q.isEmpty) return true;
-          if (t.name.toLowerCase().contains(q)) return true;
-          return t.guests.any((g) => g.name.toLowerCase().contains(q));
+          if (matchesVietnameseQuery(t.name, q)) return true;
+          return t.guests.any((g) => matchesVietnameseQuery(g.name, q));
         }).toList();
         final readyCount = plan.tables.where((t) => t.isReady).length;
         final canEdit = widget.access.can(WeddingPermissions.seatingEdit);
@@ -1681,10 +2091,26 @@ class _LiveSeatingTabState extends ConsumerState<_LiveSeatingTab> {
                           spacing: 6,
                           runSpacing: 4,
                           children: plan.unseatedArrived
-                              .map((u) => Chip(
-                                    visualDensity: VisualDensity.compact,
-                                    label: Text(u.name),
-                                  ))
+                              .map(
+                                (u) => canEdit
+                                    ? ActionChip(
+                                        visualDensity: VisualDensity.compact,
+                                        avatar: const Icon(
+                                          Icons.event_seat_rounded,
+                                          size: 16,
+                                          color: AppColors.primary,
+                                        ),
+                                        label: Text('${u.name} · Xếp ghế'),
+                                        onPressed: _busy
+                                            ? null
+                                            : () =>
+                                                _promptAssignUnseated(u, plan),
+                                      )
+                                    : Chip(
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text(u.name),
+                                      ),
+                              )
                               .toList(),
                         ),
                       ],

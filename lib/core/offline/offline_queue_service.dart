@@ -143,6 +143,10 @@ final class OfflineQueueNotifier extends StateNotifier<List<OfflineOperation>> {
     state = await _service.saveAll(state.where((e) => e.id != id).toList());
   }
 
+  Future<void> clear() async {
+    state = await _service.saveAll(const []);
+  }
+
   Future<({int synced, int failed})> syncAll(
     OfflineOperationExecutor executor, {
     String? weddingId,

@@ -57,6 +57,18 @@ class _FakeAuthRemoteDataSource implements AuthRemoteDataSource {
     return currentUserResult!;
   }
 
+  @override
+  Future<AuthUserDto> updateDisplayName(String displayName) async {
+    if (errorToThrow != null) throw errorToThrow!;
+    final base = currentUserResult ??
+        const AuthUserDto(id: 'u1', email: 'alice@inviteme.app', fullName: '');
+    return AuthUserDto(
+      id: base.id,
+      email: base.email,
+      fullName: displayName,
+    );
+  }
+
   String? loggedOutRefreshToken;
 
   @override

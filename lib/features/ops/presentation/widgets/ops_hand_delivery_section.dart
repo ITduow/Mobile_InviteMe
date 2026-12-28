@@ -5,6 +5,7 @@ import '../../../../core/error/app_failure.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
+import '../../../../core/utils/vietnamese_text.dart';
 import '../../domain/ops_models.dart';
 import '../providers/ops_providers.dart';
 
@@ -130,13 +131,13 @@ class _OpsHandDeliverySectionState
                 style: context.textTheme.bodySmall,
               ),
               data: (guests) {
-                final q = _search.trim().toLowerCase();
+                final q = _search.trim();
                 final filtered = q.isEmpty
                     ? guests
                     : guests
                         .where(
                           (g) =>
-                              g.recipientName.toLowerCase().contains(q) ||
+                              matchesVietnameseQuery(g.recipientName, q) ||
                               (g.phone ?? '').contains(q),
                         )
                         .toList();
