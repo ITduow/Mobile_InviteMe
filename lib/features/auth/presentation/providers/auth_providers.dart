@@ -52,6 +52,17 @@ final class AuthSessionNotifier extends AsyncNotifier<AuthSession?> {
     state = AsyncData(session);
   }
 
+  Future<void> updateDisplayName(String displayName) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final repository = ref.read(authRepositoryProvider);
+    final updated = await repository.updateDisplayName(
+      currentSession: current,
+      displayName: displayName,
+    );
+    state = AsyncData(updated);
+  }
+
   Future<void> logout() async {
     final repository = ref.read(authRepositoryProvider);
     await repository.logout();

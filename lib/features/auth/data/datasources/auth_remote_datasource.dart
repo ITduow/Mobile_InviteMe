@@ -11,6 +11,7 @@ abstract interface class AuthRemoteDataSource {
   Future<AuthSessionDto> login(LoginRequestDto request);
   Future<AuthSessionDto> loginWithGoogle(String idToken);
   Future<AuthUserDto> getCurrentUser();
+  Future<AuthUserDto> updateDisplayName(String displayName);
   Future<void> logout([String? refreshToken]);
 }
 
@@ -76,6 +77,24 @@ final class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       },
     );
 
+    return parsed.data;
+  }
+
+  @override
+  Future<AuthUserDto> updateDisplayName(String displayName) async {
+    final response = await _dio.put<Object?>(
+      ApiEndpoints.currentUser,
+      data: {'displayName': displayName.trim()},
+    );
+    final parsed = ApiResponse.fromJson<AuthUserDto>(
+      response.data,
+      (json) {
+        if (json is! Map<String, dynamic>) {
+          throw const ServerException('Phản hồi cập nhật hồ sơ không hợp lệ.');
+        }
+        return AuthUserDto.fromJson(json);
+      },
+    );
     return parsed.data;
   }
 

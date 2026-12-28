@@ -102,14 +102,29 @@ final class GuestRepository {
     required String status,
     required int partySize,
     String? note,
+    String? dietaryNote,
+    List<GuestRsvpAttendeeInput>? attendees,
     required bool isUpdate,
   }) async {
     try {
+      String effectiveDecision = status;
+      int? effectivePartySize = status == 'DECLINED' ? null : partySize;
+      if (attendees != null && attendees.isNotEmpty) {
+        final yes = attendees.where((a) => a.decision == 'ATTENDING').length;
+        final maybe = attendees.where((a) => a.decision == 'MAYBE').length;
+        effectiveDecision =
+            yes > 0 ? 'ATTENDING' : maybe > 0 ? 'MAYBE' : 'DECLINED';
+        effectivePartySize = yes > 0 ? yes : maybe > 0 ? maybe : null;
+      }
+
       final body = <String, dynamic>{
         'expectedVersion': expectedVersion,
-        'decision': status,
-        'partySize': status == 'DECLINED' ? null : partySize,
-        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        'decision': effectiveDecision,
+        'partySize': effectivePartySize,
+        if (note != null) 'note': note.trim(),
+        if (dietaryNote != null) 'dietaryNote': dietaryNote.trim(),
+        if (attendees != null && attendees.isNotEmpty)
+          'attendees': attendees.map((a) => a.toJson()).toList(),
       };
       final response = isUpdate
           ? await _dio.put<Object?>(

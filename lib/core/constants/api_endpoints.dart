@@ -95,6 +95,12 @@ abstract final class ApiEndpoints {
 
   static String planningGuests(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/guests';
+  static String planningGuestDetail(
+    String weddingId,
+    String? receptionId,
+    String guestId,
+  ) =>
+      '${_planningBase(weddingId, receptionId)}/guests/${Uri.encodeComponent(guestId)}';
   static String deliverySummary(String weddingId, String receptionId) =>
       '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/invitations/delivery-summary';
   static String handDelivery(String weddingId, String receptionId) =>
@@ -105,6 +111,12 @@ abstract final class ApiEndpoints {
       '${_planningBase(weddingId, receptionId)}/reception/search';
   static String checkIns(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/check-ins';
+  static String voidCheckIn(
+    String weddingId,
+    String? receptionId,
+    String placeId,
+  ) =>
+      '${_planningBase(weddingId, receptionId)}/check-ins/${Uri.encodeComponent(placeId)}/void';
   static String releaseGuestSeats(
     String weddingId,
     String? receptionId,

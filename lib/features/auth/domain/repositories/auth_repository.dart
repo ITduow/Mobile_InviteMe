@@ -14,5 +14,10 @@ abstract interface class AuthRepository {
   /// Returns `null` when no valid session exists.
   Future<AuthSession?> restoreSession();
 
+  Future<AuthSession> updateDisplayName({
+    required AuthSession currentSession,
+    required String displayName,
+  });
+
   Future<void> logout();
 }

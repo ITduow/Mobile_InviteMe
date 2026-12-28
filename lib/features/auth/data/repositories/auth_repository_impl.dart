@@ -86,6 +86,23 @@ final class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<AuthSession> updateDisplayName({
+    required AuthSession currentSession,
+    required String displayName,
+  }) async {
+    try {
+      final userDto = await _remoteDataSource.updateDisplayName(displayName);
+      return AuthSession(
+        user: userDto.toEntity(),
+        accessToken: currentSession.accessToken,
+        refreshToken: currentSession.refreshToken,
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  @override
   Future<void> logout() async {
     final refreshToken = await _secureStorage.getRefreshToken();
     try {

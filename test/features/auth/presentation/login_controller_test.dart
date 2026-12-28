@@ -29,6 +29,23 @@ class _FakeAuthRepository implements AuthRepository {
   Future<void> logout() async {}
 
   @override
+  Future<AuthSession> updateDisplayName({
+    required AuthSession currentSession,
+    required String displayName,
+  }) async {
+    if (failureToThrow != null) throw failureToThrow!;
+    return AuthSession(
+      user: AuthUser(
+        id: currentSession.user.id,
+        email: currentSession.user.email,
+        fullName: displayName,
+      ),
+      accessToken: currentSession.accessToken,
+      refreshToken: currentSession.refreshToken,
+    );
+  }
+
+  @override
   Future<AuthSession?> restoreSession() async => null;
 }
 
