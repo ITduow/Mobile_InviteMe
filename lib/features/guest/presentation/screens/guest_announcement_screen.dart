@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/env_config.dart';
 import '../../../../core/error/app_failure.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
 import '../../../../shared/ui/app_ui_components.dart';
@@ -8,6 +9,7 @@ import '../../../../shared/ui/app_ui_tokens.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../domain/entities/guest_models.dart';
 import '../providers/guest_providers.dart';
+import '../widgets/studio_invitation_viewer.dart';
 
 class GuestAnnouncementScreen extends ConsumerStatefulWidget {
   const GuestAnnouncementScreen({
@@ -109,6 +111,8 @@ class _GuestAnnouncementScreenState
     final ui = context.ui;
     final detailAsync = ref.watch(publicAnnouncementProvider(widget.slug));
     final wishesAsync = ref.watch(announcementWishesProvider(widget.slug));
+    final webBaseUrl = ref.watch(studioWebBaseUrlProvider);
+    final apiOrigin = ref.watch(studioApiOriginProvider);
 
     return Scaffold(
       backgroundColor: ui.bg,
@@ -156,12 +160,13 @@ class _GuestAnnouncementScreenState
                               borderRadius: BorderRadius.circular(14),
                               child: AspectRatio(
                                 aspectRatio: 16 / 10,
-                                child: Image.network(
-                                  detail.coverImageUrl!,
+                                child: StudioSmartImage(
+                                  rawUrl: detail.coverImageUrl,
+                                  webBaseUrl: webBaseUrl,
+                                  apiOrigin: apiOrigin,
                                   width: double.infinity,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) =>
-                                      const SizedBox.shrink(),
+                                  errorWidget: const SizedBox.shrink(),
                                 ),
                               ),
                             ),

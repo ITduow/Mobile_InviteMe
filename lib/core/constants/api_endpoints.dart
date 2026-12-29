@@ -42,6 +42,8 @@ abstract final class ApiEndpoints {
 
   // Weddings, Access & Receptions (Co-host & Couple)
   static const String weddings = '/weddings';
+  static String weddingCoverImage(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/cover-image';
   static String weddingAccess(String weddingId) =>
       '/weddings/${Uri.encodeComponent(weddingId)}/access';
   static String receptions(String weddingId) =>

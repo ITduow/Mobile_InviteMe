@@ -156,16 +156,22 @@ final class WeddingSummary extends Equatable {
     this.slug,
     this.mainEventAt,
     this.venueName,
+    this.coverImageUrl,
+    this.version = 1,
     this.isOwner = false,
   });
 
   factory WeddingSummary.fromJson(Map<String, dynamic> json) {
+    final rawCover = (json['coverImageUrl'] ?? json['heroImageUrl']) as String?;
     return WeddingSummary(
       id: (json['id'] ?? '').toString(),
       title: (json['title'] ?? 'Đám cưới').toString(),
       slug: json['slug'] as String?,
       mainEventAt: (json['mainEventAt'] ?? json['weddingDate']) as String?,
       venueName: json['venueName'] as String?,
+      coverImageUrl:
+          rawCover != null && rawCover.trim().isNotEmpty ? rawCover.trim() : null,
+      version: (json['version'] as num?)?.toInt() ?? 1,
       isOwner: json['isOwner'] == true || json['role'] == 'OWNER',
     );
   }
@@ -175,10 +181,21 @@ final class WeddingSummary extends Equatable {
   final String? slug;
   final String? mainEventAt;
   final String? venueName;
+  final String? coverImageUrl;
+  final int version;
   final bool isOwner;
 
   @override
-  List<Object?> get props => [id, title, slug, mainEventAt, venueName, isOwner];
+  List<Object?> get props => [
+        id,
+        title,
+        slug,
+        mainEventAt,
+        venueName,
+        coverImageUrl,
+        version,
+        isOwner,
+      ];
 }
 
 final class ReceptionSummary extends Equatable {

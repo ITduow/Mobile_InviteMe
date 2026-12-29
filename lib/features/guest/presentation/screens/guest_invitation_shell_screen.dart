@@ -239,6 +239,7 @@ class _InvitationOverviewTab extends ConsumerWidget {
     final thankYouLetter =
         ref.watch(guestThankYouLetterProvider(token)).valueOrNull;
     final webBaseUrl = ref.watch(studioWebBaseUrlProvider);
+    final apiOrigin = ref.watch(studioApiOriginProvider);
 
     return AsyncValueWidget<GuestInvitationDetail>(
       value: detailAsync,
@@ -307,6 +308,7 @@ class _InvitationOverviewTab extends ConsumerWidget {
               StudioInvitationViewer(
                 detail: detail,
                 webBaseUrl: webBaseUrl,
+                apiOrigin: apiOrigin,
                 onOpenRsvp: () => onSwitchTab(1),
                 onAddToCalendar: () => _addToGoogleCalendar(detail),
                 onOpenMaps: () => _openMaps(detail),
@@ -317,54 +319,78 @@ class _InvitationOverviewTab extends ConsumerWidget {
               UiSectionCard(
                 backgroundColor: ui.roseTintBg,
                 borderColor: ui.roseTintBorder,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                padding: EdgeInsets.zero,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: ui.surface,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: ui.roseTintBorder),
+                    if (detail.effectiveCoverImageUrl != null)
+                      SizedBox(
+                        key: const Key('guest-summary-cover-image'),
+                        height: 172,
+                        child: StudioSmartImage(
+                          rawUrl: detail.effectiveCoverImageUrl,
+                          webBaseUrl: webBaseUrl,
+                          apiOrigin: apiOrigin,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: 172,
+                          placeholderColor: ui.roseTintBg,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.favorite_rounded,
-                        size: 20,
-                        color: ui.roseAccent,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 24,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'TRÂN TRỌNG KÍNH MỜI',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.4,
-                        color: ui.roseAccent,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      detail.addressedName,
-                      textAlign: TextAlign.center,
-                      style: editorialTextStyle(
-                        context,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w600,
-                        height: 1.15,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      detail.greeting ??
-                          'Sự hiện diện của bạn là niềm vinh hạnh lớn của gia đình hai bên trong ngày trọng đại.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        height: 1.55,
-                        color: ui.textSecondary,
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: ui.surface,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: ui.roseTintBorder),
+                            ),
+                            child: Icon(
+                              Icons.favorite_rounded,
+                              size: 20,
+                              color: ui.roseAccent,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'TRÂN TRỌNG KÍNH MỜI',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 1.4,
+                              color: ui.roseAccent,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            detail.addressedName,
+                            textAlign: TextAlign.center,
+                            style: editorialTextStyle(
+                              context,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w600,
+                              height: 1.15,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            detail.greeting ??
+                                'Sự hiện diện của bạn là niềm vinh hạnh lớn của gia đình hai bên trong ngày trọng đại.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              height: 1.55,
+                              color: ui.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

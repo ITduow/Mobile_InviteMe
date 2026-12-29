@@ -52,6 +52,7 @@ final guestInvitationProvider = FutureProvider.autoDispose
           recipientName: detail.addressedName,
           venueName: detail.venueName,
           startsAt: detail.startsAt,
+          coverImageUrl: detail.effectiveCoverImageUrl,
           savedAt: DateTime.now(),
         ),
       );

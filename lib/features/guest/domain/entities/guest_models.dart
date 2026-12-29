@@ -160,6 +160,7 @@ final class SavedGuestInvitation extends Equatable {
     required this.recipientName,
     this.venueName,
     this.startsAt,
+    this.coverImageUrl,
     required this.savedAt,
   });
 
@@ -170,6 +171,7 @@ final class SavedGuestInvitation extends Equatable {
       recipientName: (json['recipientName'] ?? '').toString(),
       venueName: json['venueName'] as String?,
       startsAt: json['startsAt'] as String?,
+      coverImageUrl: json['coverImageUrl'] as String?,
       savedAt: DateTime.tryParse((json['savedAt'] ?? '').toString()) ??
           DateTime.now(),
     );
@@ -180,6 +182,7 @@ final class SavedGuestInvitation extends Equatable {
   final String recipientName;
   final String? venueName;
   final String? startsAt;
+  final String? coverImageUrl;
   final DateTime savedAt;
 
   Map<String, dynamic> toJson() => {
@@ -188,11 +191,20 @@ final class SavedGuestInvitation extends Equatable {
         'recipientName': recipientName,
         'venueName': venueName,
         'startsAt': startsAt,
+        if (coverImageUrl != null && coverImageUrl!.trim().isNotEmpty)
+          'coverImageUrl': coverImageUrl,
         'savedAt': savedAt.toIso8601String(),
       };
 
   @override
-  List<Object?> get props => [token, title, recipientName, venueName, startsAt];
+  List<Object?> get props => [
+        token,
+        title,
+        recipientName,
+        venueName,
+        startsAt,
+        coverImageUrl,
+      ];
 }
 
 /// Parses a CSS hex color string (`#RGB`, `#RRGGBB`, `#AARRGGBB`) into a 32-bit ARGB int.
@@ -213,23 +225,99 @@ int? parseStudioHexArgb(String? raw) {
   return int.tryParse(value, radix: 16);
 }
 
-/// Resolves relative Studio image paths (e.g. `/images/template-studio/...`)
-/// against [webBaseUrl] while keeping absolute `http(s)` or `data:` URLs intact.
-String? resolveStudioImageUrl(String? raw, String webBaseUrl) {
+/// Resolves relative Studio and backend media image paths:
+/// - `/media/...` and `/api/...` resolve against [apiOrigin] (falling back to [webBaseUrl]).
+/// - Localhost/loopback URLs pointing to `/media/...` or `/api/...` are rewritten
+///   to [apiOrigin] when provided so real devices can load seeded/dev media.
+/// - Other `/...` paths (such as `/images/template-studio/...`) resolve against [webBaseUrl].
+/// - External `http(s)` and `data:` URLs are kept intact.
+String? resolveStudioImageUrl(
+  String? raw,
+  String webBaseUrl, {
+  String apiOrigin = '',
+}) {
   if (raw == null) return null;
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return null;
-  if (trimmed.startsWith('http://') ||
-      trimmed.startsWith('https://') ||
-      trimmed.startsWith('data:')) {
+  if (trimmed.startsWith('data:')) {
     return trimmed;
   }
+
+  final cleanApiOrigin = apiOrigin.trim().replaceAll(RegExp(r'/+$'), '');
+  final cleanWebBase = webBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && cleanApiOrigin.isNotEmpty) {
+      final host = uri.host.toLowerCase();
+      final isLoopback =
+          host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2';
+      if (isLoopback &&
+          (uri.path.startsWith('/media/') || uri.path.startsWith('/api/'))) {
+        final query = uri.hasQuery ? '?${uri.query}' : '';
+        return '$cleanApiOrigin${uri.path}$query';
+      }
+    }
+    return trimmed;
+  }
+
+  if (trimmed.startsWith('/media/') || trimmed.startsWith('/api/')) {
+    if (cleanApiOrigin.isNotEmpty) return '$cleanApiOrigin$trimmed';
+    if (cleanWebBase.isNotEmpty) return '$cleanWebBase$trimmed';
+    return trimmed;
+  }
+
+  if (trimmed.startsWith('media/')) {
+    final withSlash = '/$trimmed';
+    if (cleanApiOrigin.isNotEmpty) return '$cleanApiOrigin$withSlash';
+    if (cleanWebBase.isNotEmpty) return '$cleanWebBase$withSlash';
+    return withSlash;
+  }
+
   if (trimmed.startsWith('/')) {
-    final base = webBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
-    if (base.isEmpty) return trimmed;
-    return '$base$trimmed';
+    if (cleanWebBase.isNotEmpty) return '$cleanWebBase$trimmed';
+    if (cleanApiOrigin.isNotEmpty) return '$cleanApiOrigin$trimmed';
+    return trimmed;
   }
   return trimmed;
+}
+
+/// Maps built-in InviteMe Template Studio asset paths
+/// (`/images/template-studio/...` and `/images/templates/...`) to their bundled
+/// Flutter asset path so invitations render crisp images instantaneously and
+/// offline without depending on an external static web host.
+///
+/// Built-in `.svg` decorations are pre-rasterized as `<name>.svg.png`.
+String? resolveBundledStudioAssetPath(String? raw) {
+  if (raw == null) return null;
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty || trimmed.startsWith('data:')) return null;
+
+  String pathOnly;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return null;
+    pathOnly = uri.path;
+  } else {
+    pathOnly = trimmed.split('?').first.split('#').first;
+  }
+
+  if (!pathOnly.startsWith('/images/template-studio/') &&
+      !pathOnly.startsWith('/images/templates/')) {
+    return null;
+  }
+
+  final lower = pathOnly.toLowerCase();
+  if (lower.endsWith('.webp') ||
+      lower.endsWith('.png') ||
+      lower.endsWith('.jpg') ||
+      lower.endsWith('.jpeg')) {
+    return 'assets$pathOnly';
+  }
+  if (lower.endsWith('.svg')) {
+    return 'assets$pathOnly.png';
+  }
+  return null;
 }
 
 final class StudioCover extends Equatable {
@@ -474,6 +562,7 @@ final class GuestInvitationDetail extends Equatable {
     this.mapUrl,
     this.rsvpDeadline,
     this.coupleNames,
+    this.coverImageUrl,
     this.brandingBadge = false,
     this.document,
   });
@@ -580,6 +669,12 @@ final class GuestInvitationDetail extends Equatable {
         binding['rsvpDeadline'],
       ]),
       coupleNames: coupleNames,
+      coverImageUrl: firstNonEmpty([
+        json['coverImageUrl'],
+        binding['coverImageUrl'],
+        wedding['coverImageUrl'],
+        reception['coverImageUrl'],
+      ]),
       brandingBadge: json['brandingBadge'] == true,
       document: StudioDocument.tryFromJson(json['document']),
     );
@@ -598,8 +693,34 @@ final class GuestInvitationDetail extends Equatable {
   final String? mapUrl;
   final String? rsvpDeadline;
   final String? coupleNames;
+  final String? coverImageUrl;
   final bool brandingBadge;
   final StudioDocument? document;
+
+  /// Best available cover image for this invitation: explicit `coverImageUrl`
+  /// first, then the first photo node or album image inside the Studio document.
+  String? get effectiveCoverImageUrl {
+    final direct = coverImageUrl?.trim();
+    if (direct != null && direct.isNotEmpty) return direct;
+    final nodes = document?.nodes;
+    if (nodes == null || nodes.isEmpty) return null;
+    for (final node in nodes) {
+      if (node.type == 'StudioImage') {
+        final src = node.src?.trim();
+        if (src != null &&
+            src.isNotEmpty &&
+            !src.toLowerCase().endsWith('.svg')) {
+          return src;
+        }
+      }
+    }
+    for (final node in nodes) {
+      if (node.type == 'StudioAlbum' && node.images.isNotEmpty) {
+        return node.images.first;
+      }
+    }
+    return null;
+  }
 
   Map<String, dynamic> toJson() => {
         'weddingTitle': weddingTitle,
@@ -614,6 +735,7 @@ final class GuestInvitationDetail extends Equatable {
         'mapUrl': mapUrl,
         'rsvpDeadline': rsvpDeadline,
         'coupleNames': coupleNames,
+        if (coverImageUrl != null) 'coverImageUrl': coverImageUrl,
         'brandingBadge': brandingBadge,
         if (document?.rawJson != null) 'document': document!.rawJson,
       };
@@ -643,6 +765,7 @@ final class GuestInvitationDetail extends Equatable {
         mapUrl,
         rsvpDeadline,
         coupleNames,
+        coverImageUrl,
         brandingBadge,
         document,
       ];
