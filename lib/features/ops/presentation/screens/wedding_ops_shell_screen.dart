@@ -1335,6 +1335,7 @@ class _HostInvitationPreviewScreen extends ConsumerWidget {
     final key = (weddingId: weddingId, receptionId: reception?.id);
     final previewAsync = ref.watch(opsInvitationPreviewProvider(key));
     final webBaseUrl = ref.watch(studioWebBaseUrlProvider);
+    final apiOrigin = ref.watch(studioApiOriginProvider);
 
     return Scaffold(
       backgroundColor: ui.bg,
@@ -1407,6 +1408,7 @@ class _HostInvitationPreviewScreen extends ConsumerWidget {
                     StudioInvitationViewer(
                       detail: detail,
                       webBaseUrl: webBaseUrl,
+                      apiOrigin: apiOrigin,
                       isHostPreview: true,
                       onOpenRsvp: () => context.showSnackBar(
                         'Đây là bản xem trước — khách bấm nút này sẽ mở màn hình RSVP.',

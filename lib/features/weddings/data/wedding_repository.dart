@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../../../core/constants/api_endpoints.dart';
@@ -28,6 +30,44 @@ final class WeddingRepository {
           .whereType<Map<String, dynamic>>()
           .map(WeddingSummary.fromJson)
           .toList();
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<String?> uploadCoverImage({
+    required String weddingId,
+    required Uint8List bytes,
+    required String fileName,
+    required int expectedVersion,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'image': MultipartFile.fromBytes(bytes, filename: fileName),
+        'expectedVersion': expectedVersion,
+      });
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.weddingCoverImage(weddingId),
+        data: formData,
+      );
+      final map = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : const <String, dynamic>{};
+      return map['coverImageUrl'] as String?;
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<void> removeCoverImage({
+    required String weddingId,
+    required int expectedVersion,
+  }) async {
+    try {
+      await _dio.delete<Object?>(
+        ApiEndpoints.weddingCoverImage(weddingId),
+        queryParameters: {'expectedVersion': expectedVersion},
+      );
     } catch (error) {
       throw ErrorMapper.map(error);
     }

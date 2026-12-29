@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,130 @@ import 'package:intl/intl.dart';
 import '../../../../shared/ui/app_ui_tokens.dart';
 import '../../../../shared/ui/inviteme_brand_logo.dart';
 import '../../domain/entities/guest_models.dart';
+
+/// Unified image renderer for InviteMe Studio documents, wedding covers, and
+/// announcements. Resolves:
+/// 1. Inline `data:image/...;base64,...` URIs via [Image.memory]
+/// 2. Bundled built-in Studio assets (`/images/template-studio/...` and
+///    `/images/templates/...`, including rasterized `.svg.png`) via [Image.asset]
+///    with transparent fallback to [Image.network] if a newly-added server asset
+///    is not yet bundled
+/// 3. Backend `/media/...` and external `http(s)` URLs via [Image.network]
+///    resolved against [apiOrigin] / [webBaseUrl].
+class StudioSmartImage extends StatelessWidget {
+  const StudioSmartImage({
+    super.key,
+    required this.rawUrl,
+    required this.webBaseUrl,
+    this.apiOrigin = '',
+    this.fit = BoxFit.cover,
+    this.width,
+    this.height,
+    this.placeholderColor = const Color(0xFFF5F3F1),
+    this.errorWidget,
+  });
+
+  final String? rawUrl;
+  final String webBaseUrl;
+  final String apiOrigin;
+  final BoxFit fit;
+  final double? width;
+  final double? height;
+  final Color placeholderColor;
+  final Widget? errorWidget;
+
+  Widget _buildFallback() =>
+      errorWidget ??
+      Container(
+        width: width,
+        height: height,
+        color: placeholderColor,
+        alignment: Alignment.center,
+        child: const Icon(
+          Icons.photo_outlined,
+          size: 22,
+          color: Color(0xFFB5ACA0),
+        ),
+      );
+
+  Widget _buildNetworkImage(String url) {
+    return Image.network(
+      url,
+      fit: fit,
+      width: width,
+      height: height,
+      loadingBuilder: (context, child, loadingProgress) {
+        if (loadingProgress == null) return child;
+        return Container(
+          width: width,
+          height: height,
+          color: placeholderColor,
+        );
+      },
+      errorBuilder: (_, _, _) => _buildFallback(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = rawUrl?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      return _buildFallback();
+    }
+
+    if (trimmed.startsWith('data:image/')) {
+      final commaIdx = trimmed.indexOf(',');
+      if (commaIdx > 0 && trimmed.substring(0, commaIdx).contains('base64')) {
+        try {
+          final bytes = base64Decode(trimmed.substring(commaIdx + 1));
+          return Image.memory(
+            bytes,
+            fit: fit,
+            width: width,
+            height: height,
+            errorBuilder: (_, _, _) => _buildFallback(),
+          );
+        } catch (_) {
+          return _buildFallback();
+        }
+      }
+      return _buildFallback();
+    }
+
+    final resolvedNetworkUrl = resolveStudioImageUrl(
+      trimmed,
+      webBaseUrl,
+      apiOrigin: apiOrigin,
+    );
+    final bundledAssetPath = resolveBundledStudioAssetPath(trimmed);
+
+    if (bundledAssetPath != null) {
+      return Image.asset(
+        bundledAssetPath,
+        fit: fit,
+        width: width,
+        height: height,
+        errorBuilder: (_, _, _) {
+          if (resolvedNetworkUrl != null &&
+              (resolvedNetworkUrl.startsWith('http://') ||
+                  resolvedNetworkUrl.startsWith('https://')) &&
+              !resolvedNetworkUrl.toLowerCase().endsWith('.svg')) {
+            return _buildNetworkImage(resolvedNetworkUrl);
+          }
+          return _buildFallback();
+        },
+      );
+    }
+
+    if (resolvedNetworkUrl == null ||
+        (!resolvedNetworkUrl.startsWith('http://') &&
+            !resolvedNetworkUrl.startsWith('https://'))) {
+      return _buildFallback();
+    }
+
+    return _buildNetworkImage(resolvedNetworkUrl);
+  }
+}
 
 /// Native Flutter renderer for InviteMe Template Studio documents (`document.nodes`).
 ///
@@ -20,6 +145,7 @@ class StudioInvitationViewer extends StatefulWidget {
     super.key,
     required this.detail,
     required this.webBaseUrl,
+    this.apiOrigin = '',
     this.onOpenRsvp,
     this.onAddToCalendar,
     this.onOpenMaps,
@@ -31,6 +157,7 @@ class StudioInvitationViewer extends StatefulWidget {
 
   final GuestInvitationDetail detail;
   final String webBaseUrl;
+  final String apiOrigin;
   final VoidCallback? onOpenRsvp;
   final VoidCallback? onAddToCalendar;
   final VoidCallback? onOpenMaps;
@@ -93,6 +220,7 @@ class _StudioInvitationViewerState extends State<StudioInvitationViewer> {
               cover: cover,
               detail: widget.detail,
               webBaseUrl: widget.webBaseUrl,
+              apiOrigin: widget.apiOrigin,
               onOpen: () => setState(() => _coverOpened = true),
             )
           : Column(
@@ -112,6 +240,7 @@ class _StudioInvitationViewerState extends State<StudioInvitationViewer> {
                   doc: doc,
                   detail: widget.detail,
                   webBaseUrl: widget.webBaseUrl,
+                  apiOrigin: widget.apiOrigin,
                   onOpenRsvp: widget.onOpenRsvp,
                   onAddToCalendar: widget.onAddToCalendar,
                   onOpenMaps: widget.onOpenMaps,
@@ -283,12 +412,14 @@ class _StudioCoverCard extends StatelessWidget {
     required this.cover,
     required this.detail,
     required this.webBaseUrl,
+    this.apiOrigin = '',
     required this.onOpen,
   });
 
   final StudioCover cover;
   final GuestInvitationDetail detail;
   final String webBaseUrl;
+  final String apiOrigin;
   final VoidCallback onOpen;
 
   @override
@@ -297,7 +428,7 @@ class _StudioCoverCard extends StatelessWidget {
     final onBg = _isLightColor(bgColor)
         ? const Color(0xFF2B241E)
         : const Color(0xFFFFFBF6);
-    final decorationUrl = resolveStudioImageUrl(cover.decoration, webBaseUrl);
+    final hasDecoration = cover.decoration?.trim().isNotEmpty == true;
     final displayNames = (cover.names?.trim().isNotEmpty == true)
         ? cover.names!.trim()
         : (detail.coupleNames?.trim().isNotEmpty == true
@@ -326,7 +457,7 @@ class _StudioCoverCard extends StatelessWidget {
             onTap: onOpen,
             child: Stack(
               children: [
-                if (decorationUrl != null) ...[
+                if (hasDecoration) ...[
                   Positioned(
                     top: -20,
                     left: -24,
@@ -335,10 +466,13 @@ class _StudioCoverCard extends StatelessWidget {
                     child: IgnorePointer(
                       child: Opacity(
                         opacity: 0.22,
-                        child: Image.network(
-                          decorationUrl,
+                        child: StudioSmartImage(
+                          rawUrl: cover.decoration,
+                          webBaseUrl: webBaseUrl,
+                          apiOrigin: apiOrigin,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          placeholderColor: Colors.transparent,
+                          errorWidget: const SizedBox.shrink(),
                         ),
                       ),
                     ),
@@ -353,10 +487,13 @@ class _StudioCoverCard extends StatelessWidget {
                         angle: math.pi,
                         child: Opacity(
                           opacity: 0.22,
-                          child: Image.network(
-                            decorationUrl,
+                          child: StudioSmartImage(
+                            rawUrl: cover.decoration,
+                            webBaseUrl: webBaseUrl,
+                            apiOrigin: apiOrigin,
                             fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                            placeholderColor: Colors.transparent,
+                            errorWidget: const SizedBox.shrink(),
                           ),
                         ),
                       ),
@@ -552,6 +689,7 @@ class _StudioCanvas extends StatelessWidget {
     required this.doc,
     required this.detail,
     required this.webBaseUrl,
+    this.apiOrigin = '',
     this.onOpenRsvp,
     this.onAddToCalendar,
     this.onOpenMaps,
@@ -562,6 +700,7 @@ class _StudioCanvas extends StatelessWidget {
   final StudioDocument doc;
   final GuestInvitationDetail detail;
   final String webBaseUrl;
+  final String apiOrigin;
   final VoidCallback? onOpenRsvp;
   final VoidCallback? onAddToCalendar;
   final VoidCallback? onOpenMaps;
@@ -627,11 +766,13 @@ class _StudioCanvas extends StatelessWidget {
           node: node,
           scale: scale,
           webBaseUrl: webBaseUrl,
+          apiOrigin: apiOrigin,
         ),
       'StudioAlbum' => _StudioAlbumNode(
           node: node,
           scale: scale,
           webBaseUrl: webBaseUrl,
+          apiOrigin: apiOrigin,
         ),
       'StudioCalendar' => _StudioCalendarNode(
           node: node,
@@ -770,16 +911,18 @@ class _StudioImageNode extends StatelessWidget {
     required this.node,
     required this.scale,
     required this.webBaseUrl,
+    this.apiOrigin = '',
   });
 
   final StudioNode node;
   final double scale;
   final String webBaseUrl;
+  final String apiOrigin;
 
   @override
   Widget build(BuildContext context) {
-    final url = resolveStudioImageUrl(node.src, webBaseUrl);
-    if (url == null) return const SizedBox.shrink();
+    final rawSrc = node.src?.trim();
+    if (rawSrc == null || rawSrc.isEmpty) return const SizedBox.shrink();
 
     final fit = switch (node.objectFit.toLowerCase()) {
       'contain' => BoxFit.contain,
@@ -790,12 +933,15 @@ class _StudioImageNode extends StatelessWidget {
     final radius = node.borderRadius * scale;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: Image.network(
-        url,
+      child: StudioSmartImage(
+        rawUrl: rawSrc,
+        webBaseUrl: webBaseUrl,
+        apiOrigin: apiOrigin,
         fit: fit,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (_, _, _) => Container(
+        placeholderColor: const Color(0xFFF2EFE9),
+        errorWidget: Container(
           color: const Color(0xFFF2EFE9),
           alignment: Alignment.center,
           child: Icon(
@@ -814,22 +960,26 @@ class _StudioAlbumNode extends StatelessWidget {
     required this.node,
     required this.scale,
     required this.webBaseUrl,
+    this.apiOrigin = '',
   });
 
   final StudioNode node;
   final double scale;
   final String webBaseUrl;
+  final String apiOrigin;
 
   void _openLightbox(
     BuildContext context,
-    List<String> urls,
+    List<String> rawUrls,
     int initialIndex,
   ) {
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.9),
       builder: (ctx) => _AlbumLightboxDialog(
-        urls: urls,
+        rawUrls: rawUrls,
+        webBaseUrl: webBaseUrl,
+        apiOrigin: apiOrigin,
         initialIndex: initialIndex,
       ),
     );
@@ -840,10 +990,7 @@ class _StudioAlbumNode extends StatelessWidget {
     final bg = _parseColor(node.background, const Color(0xFFFFFBF6));
     final accent = _parseColor(node.accent, const Color(0xFF496737));
     final textColor = _parseColor(node.color, accent);
-    final resolvedUrls = node.images
-        .map((s) => resolveStudioImageUrl(s, webBaseUrl))
-        .whereType<String>()
-        .toList();
+    final rawUrls = node.images.where((s) => s.trim().isNotEmpty).toList();
 
     return Container(
       decoration: BoxDecoration(
@@ -871,9 +1018,9 @@ class _StudioAlbumNode extends StatelessWidget {
                   ),
                 ),
               ),
-              if (resolvedUrls.isNotEmpty)
+              if (rawUrls.isNotEmpty)
                 Text(
-                  '${resolvedUrls.length} ảnh · Chạm xem lớn',
+                  '${rawUrls.length} ảnh · Chạm xem lớn',
                   style: TextStyle(
                     fontSize: (10.5 * scale).clamp(8.5, 12.0),
                     color: textColor.withValues(alpha: 0.7),
@@ -883,7 +1030,7 @@ class _StudioAlbumNode extends StatelessWidget {
           ),
           SizedBox(height: 10 * scale),
           Expanded(
-            child: resolvedUrls.isEmpty
+            child: rawUrls.isEmpty
                 ? Center(
                     child: Icon(
                       Icons.photo_library_outlined,
@@ -893,19 +1040,22 @@ class _StudioAlbumNode extends StatelessWidget {
                   )
                 : ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    itemCount: resolvedUrls.length,
+                    itemCount: rawUrls.length,
                     separatorBuilder: (_, _) => SizedBox(width: 8 * scale),
                     itemBuilder: (context, index) {
                       return GestureDetector(
-                        onTap: () => _openLightbox(context, resolvedUrls, index),
+                        onTap: () => _openLightbox(context, rawUrls, index),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(10 * scale),
                           child: AspectRatio(
                             aspectRatio: 0.78,
-                            child: Image.network(
-                              resolvedUrls[index],
+                            child: StudioSmartImage(
+                              rawUrl: rawUrls[index],
+                              webBaseUrl: webBaseUrl,
+                              apiOrigin: apiOrigin,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Container(
+                              placeholderColor: accent.withValues(alpha: 0.08),
+                              errorWidget: Container(
                                 color: accent.withValues(alpha: 0.08),
                                 alignment: Alignment.center,
                                 child: Icon(
@@ -928,11 +1078,15 @@ class _StudioAlbumNode extends StatelessWidget {
 
 class _AlbumLightboxDialog extends StatefulWidget {
   const _AlbumLightboxDialog({
-    required this.urls,
+    required this.rawUrls,
+    required this.webBaseUrl,
+    this.apiOrigin = '',
     required this.initialIndex,
   });
 
-  final List<String> urls;
+  final List<String> rawUrls;
+  final String webBaseUrl;
+  final String apiOrigin;
   final int initialIndex;
 
   @override
@@ -964,17 +1118,20 @@ class _AlbumLightboxDialogState extends State<_AlbumLightboxDialog> {
         children: [
           PageView.builder(
             controller: _controller,
-            itemCount: widget.urls.length,
+            itemCount: widget.rawUrls.length,
             onPageChanged: (i) => setState(() => _index = i),
             itemBuilder: (context, index) {
               return InteractiveViewer(
                 minScale: 0.8,
                 maxScale: 4.0,
                 child: Center(
-                  child: Image.network(
-                    widget.urls[index],
+                  child: StudioSmartImage(
+                    rawUrl: widget.rawUrls[index],
+                    webBaseUrl: widget.webBaseUrl,
+                    apiOrigin: widget.apiOrigin,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Icon(
+                    placeholderColor: Colors.transparent,
+                    errorWidget: const Icon(
                       Icons.broken_image_outlined,
                       color: Colors.white54,
                       size: 48,
@@ -1002,7 +1159,7 @@ class _AlbumLightboxDialogState extends State<_AlbumLightboxDialog> {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      '${_index + 1} / ${widget.urls.length}',
+                      '${_index + 1} / ${widget.rawUrls.length}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 12.5,

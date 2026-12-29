@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/env_config.dart';
 import '../../../../core/router/route_names.dart';
 import '../../../../core/services/qr_scanner_service.dart';
 import '../../../../shared/ui/app_ui_components.dart';
@@ -12,6 +13,7 @@ import '../../../../shared/ui/app_ui_tokens.dart';
 import '../../../../shared/ui/inviteme_brand_logo.dart';
 import '../../domain/entities/guest_models.dart';
 import '../providers/guest_providers.dart';
+import '../widgets/studio_invitation_viewer.dart';
 
 class GuestWalletScreen extends ConsumerStatefulWidget {
   const GuestWalletScreen({super.key});
@@ -94,6 +96,8 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
   @override
   Widget build(BuildContext context) {
     final saved = ref.watch(guestWalletProvider);
+    final webBaseUrl = ref.watch(studioWebBaseUrlProvider);
+    final apiOrigin = ref.watch(studioApiOriginProvider);
     final ui = context.ui;
     final canPop = Navigator.of(context).canPop();
 
@@ -251,18 +255,43 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Container(
-                                        width: 40,
-                                        height: 40,
-                                        decoration: BoxDecoration(
-                                          color: ui.roseTintBg,
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
-                                        child: Icon(
-                                          Icons.favorite_rounded,
-                                          size: 18,
-                                          color: ui.roseAccent,
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Container(
+                                          width: 44,
+                                          height: 44,
+                                          decoration: BoxDecoration(
+                                            color: ui.roseTintBg,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: saved[i].coverImageUrl !=
+                                                      null &&
+                                                  saved[i]
+                                                      .coverImageUrl!
+                                                      .trim()
+                                                      .isNotEmpty
+                                              ? StudioSmartImage(
+                                                  rawUrl:
+                                                      saved[i].coverImageUrl,
+                                                  webBaseUrl: webBaseUrl,
+                                                  apiOrigin: apiOrigin,
+                                                  width: 44,
+                                                  height: 44,
+                                                  fit: BoxFit.cover,
+                                                  placeholderColor:
+                                                      ui.roseTintBg,
+                                                  errorWidget: Icon(
+                                                    Icons.favorite_rounded,
+                                                    size: 18,
+                                                    color: ui.roseAccent,
+                                                  ),
+                                                )
+                                              : Icon(
+                                                  Icons.favorite_rounded,
+                                                  size: 18,
+                                                  color: ui.roseAccent,
+                                                ),
                                         ),
                                       ),
                                       const SizedBox(width: 12),

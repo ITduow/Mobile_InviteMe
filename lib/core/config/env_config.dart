@@ -59,6 +59,20 @@ class EnvConfig extends Equatable {
   final bool enableNetworkLogs;
   final String googleWebClientId;
 
+  /// Origin of the backend API without any `/api` suffix (e.g.
+  /// `http://inviteme-backend-env...elasticbeanstalk.com`), used to resolve
+  /// backend-hosted `/media/...` URLs (wedding covers, template assets, avatars).
+  String get apiOrigin {
+    final trimmed = apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.isEmpty) return '';
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
+      final portPart = uri.hasPort ? ':${uri.port}' : '';
+      return '${uri.scheme}://${uri.host}$portPart';
+    }
+    return trimmed.replaceFirst(RegExp(r'/api$'), '');
+  }
+
   @override
   List<Object?> get props => [
         flavor,
@@ -88,5 +102,26 @@ final studioWebBaseUrlProvider = Provider<String>((ref) {
       'WEB_BASE_URL',
       defaultValue: 'http://127.0.0.1:5555',
     );
+  }
+});
+
+/// Safely resolves the backend API origin for `/media/...` URLs (wedding covers,
+/// uploaded template assets, user avatars), with a graceful fallback in tests.
+final studioApiOriginProvider = Provider<String>((ref) {
+  try {
+    return ref.watch(envConfigProvider).apiOrigin;
+  } catch (_) {
+    const rawBase = String.fromEnvironment(
+      'API_BASE_URL',
+      defaultValue: '',
+    );
+    final trimmed = rawBase.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.isEmpty) return '';
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
+      final portPart = uri.hasPort ? ':${uri.port}' : '';
+      return '${uri.scheme}://${uri.host}$portPart';
+    }
+    return trimmed.replaceFirst(RegExp(r'/api$'), '');
   }
 });

@@ -29,6 +29,12 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/images/templates/
+    - assets/images/template-studio/collection/
+    - assets/images/template-studio/minimalism-brown/
+    - assets/images/template-studio/minimalism-burgundy/
+    - assets/images/template-studio/story-collection/
+    - assets/images/template-studio/story-red-velvet/
     - assets/icons/
   fonts:
     - family: EBGaramond
