@@ -26,9 +26,11 @@ class WeddingOpsShellScreen extends ConsumerStatefulWidget {
   const WeddingOpsShellScreen({
     super.key,
     required this.weddingId,
+    this.initialSubTab,
   });
 
   final String weddingId;
+  final String? initialSubTab;
 
   @override
   ConsumerState<WeddingOpsShellScreen> createState() =>
@@ -47,6 +49,11 @@ class _WeddingOpsShellScreenState extends ConsumerState<WeddingOpsShellScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.initialSubTab == 'tables') {
+      _hubInitialSubTab = CheckInHubSubTab.tables;
+    } else if (widget.initialSubTab == 'guests') {
+      _hubInitialSubTab = CheckInHubSubTab.guests;
+    }
     WidgetsBinding.instance.addObserver(this);
     _startLiveTimer();
   }

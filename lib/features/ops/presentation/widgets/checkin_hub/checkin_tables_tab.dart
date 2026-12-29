@@ -18,6 +18,7 @@ class CheckInTablesTab extends StatelessWidget {
     this.busy = false,
     this.onCreateTable,
     this.onOpenStudio,
+    this.onAutoArrange,
     this.onTogglePublish,
   });
 
@@ -30,6 +31,7 @@ class CheckInTablesTab extends StatelessWidget {
   final bool busy;
   final VoidCallback? onCreateTable;
   final VoidCallback? onOpenStudio;
+  final VoidCallback? onAutoArrange;
   final VoidCallback? onTogglePublish;
 
   @override
@@ -100,6 +102,7 @@ class CheckInTablesTab extends StatelessWidget {
         if (canEditSeating &&
             (onCreateTable != null ||
                 onOpenStudio != null ||
+                onAutoArrange != null ||
                 onTogglePublish != null)) ...[
           const SizedBox(height: 10),
           Wrap(
@@ -127,6 +130,32 @@ class CheckInTablesTab extends StatelessWidget {
                   label: const Text(
                     'Chỉnh sơ đồ',
                     style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              if (onAutoArrange != null)
+                OutlinedButton.icon(
+                  onPressed: busy ? null : onAutoArrange,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFFF5F7),
+                    foregroundColor: const Color(0xFFC9335A),
+                    side: const BorderSide(color: Color(0xFFFAD8E1)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 14),
+                  label: const Text(
+                    'Gợi ý xếp bàn',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               if (onCreateTable != null)

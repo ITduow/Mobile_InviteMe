@@ -102,6 +102,79 @@ final class GuestRepository {
     }
   }
 
+  Future<GuestRsvpHubData?> getRsvpHub(String token) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.guestRsvpHub(token),
+        options: _publicOptions,
+      );
+      if (response.data is! Map<String, dynamic>) return null;
+      return GuestRsvpHubData.fromJson(response.data as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<GuestRsvpData> submitHubReceptionRsvp({
+    required String token,
+    required String receptionInvitationId,
+    required int expectedVersion,
+    required String status,
+    required int partySize,
+    String? note,
+    String? dietaryNote,
+    List<GuestRsvpAttendeeInput>? attendees,
+    required bool isUpdate,
+  }) async {
+    try {
+      String effectiveDecision = status;
+      int? effectivePartySize = status == 'DECLINED' ? null : partySize;
+      if (attendees != null && attendees.isNotEmpty) {
+        final yes = attendees.where((a) => a.decision == 'ATTENDING').length;
+        final maybe = attendees.where((a) => a.decision == 'MAYBE').length;
+        effectiveDecision =
+            yes > 0 ? 'ATTENDING' : maybe > 0 ? 'MAYBE' : 'DECLINED';
+        effectivePartySize = yes > 0 ? yes : maybe > 0 ? maybe : null;
+      }
+
+      final body = <String, dynamic>{
+        'expectedVersion': expectedVersion,
+        'decision': effectiveDecision,
+        'partySize': effectivePartySize,
+        if (note != null) 'note': note.trim(),
+        if (dietaryNote != null) 'dietaryNote': dietaryNote.trim(),
+        if (attendees != null && attendees.isNotEmpty)
+          'attendees': attendees.map((a) => a.toJson()).toList(),
+      };
+      final path =
+          ApiEndpoints.guestHubReceptionRsvp(token, receptionInvitationId);
+      final response = isUpdate
+          ? await _dio.put<Object?>(path, data: body, options: _publicOptions)
+          : await _dio.post<Object?>(path, data: body, options: _publicOptions);
+      final map = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : <String, dynamic>{};
+      return GuestRsvpData.fromJson(map);
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<GuestThankYouLetter?> getThankYouLetter(String token) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.guestThankYou(token),
+        options: _publicOptions,
+      );
+      if (response.data is! Map<String, dynamic>) return null;
+      final letter =
+          GuestThankYouLetter.fromJson(response.data as Map<String, dynamic>);
+      return letter.content.trim().isEmpty ? null : letter;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<GuestRsvpData> submitRsvp({
     required String token,
     required int expectedVersion,
@@ -236,6 +309,41 @@ final class GuestRepository {
       await _dio.post<Object?>(
         ApiEndpoints.guestGiftClaim(token, giftId),
         options: _publicOptions,
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<GuestGiftEntry> declareGiftItem({
+    required String token,
+    required String itemName,
+    int quantity = 1,
+    String? message,
+    String? note,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.guestGiftItems(token),
+        data: {
+          'itemName': itemName.trim(),
+          'quantity': quantity.clamp(1, 99),
+          if (message != null && message.trim().isNotEmpty)
+            'message': message.trim(),
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        },
+        options: Options(
+          extra: const {AuthInterceptor.skipAuthKey: true},
+          headers: {
+            'Idempotency-Key':
+                'mobile_item_${DateTime.now().millisecondsSinceEpoch}',
+          },
+        ),
+      );
+      return GuestGiftEntry.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
       );
     } catch (error) {
       throw ErrorMapper.map(error);

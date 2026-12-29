@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../domain/ops_models.dart';
 import 'checkin_hub_palette.dart';
@@ -51,6 +52,19 @@ class CheckInGroupDetailView extends StatelessWidget {
     }
 
     final groupName = grpPlaces.first.groupName;
+    final groupMeta = plan.guests.where((g) => g.id == guestId).firstOrNull;
+    final phone = groupMeta?.phone?.trim();
+    final groupNote = groupMeta?.note?.trim();
+    final placeNotes = grpPlaces
+        .map((p) => p.note?.trim() ?? '')
+        .where((n) => n.isNotEmpty)
+        .toSet()
+        .toList();
+    final combinedNotes = <String>[
+      if (groupNote != null && groupNote.isNotEmpty) groupNote,
+      for (final n in placeNotes)
+        if (n != groupNote) n,
+    ];
     final arrivedCount = grpPlaces.where((p) => p.isCheckedIn).length;
     final seated = grpPlaces.where((p) => p.isSeated).toList();
     final unseated = grpPlaces.where((p) => !p.isSeated).toList();
@@ -85,6 +99,46 @@ class CheckInGroupDetailView extends StatelessWidget {
                       fontFeatures: CheckInHubPalette.tabularNums,
                     ),
                   ),
+                  if (phone != null && phone.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () {
+                        final cleaned = phone.replaceAll(RegExp(r'\s+'), '');
+                        launchUrl(Uri(scheme: 'tel', path: cleaned));
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: CheckInHubPalette.blue50,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.call_outlined,
+                              size: 13,
+                              color: CheckInHubPalette.blue700,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Gọi $phone',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: CheckInHubPalette.blue700,
+                                fontFeatures: CheckInHubPalette.tabularNums,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -117,6 +171,38 @@ class CheckInGroupDetailView extends StatelessWidget {
             ],
           ],
         ),
+        if (combinedNotes.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: CheckInHubPalette.amber50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: CheckInHubPalette.amber200),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.restaurant_menu_rounded,
+                  size: 15,
+                  color: CheckInHubPalette.amber800,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Lưu ý / Chế độ ăn: ${combinedNotes.join(' · ')}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: CheckInHubPalette.amber800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         Text(
           'ĐÃ XẾP BÀN (${seated.length})',

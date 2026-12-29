@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/error/app_failure.dart';
+import '../../../../core/error/error_boundary.dart';
 import '../../../../core/offline/offline_queue_service.dart';
 import '../../../../core/router/route_names.dart';
+import '../../../../core/services/qr_scanner_service.dart';
 import '../../../../core/theme/theme_mode_provider.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
 import '../../../../shared/ui/app_ui_components.dart';
@@ -165,6 +168,9 @@ class WeddingListScreen extends ConsumerWidget {
                           wedding: primaryOwned,
                           onOpenWedding: () => context.push(
                             RoutePaths.weddingOpsPath(primaryOwned.id),
+                          ),
+                          onOpenQuickSeating: () => context.push(
+                            '${RoutePaths.weddingOpsPath(primaryOwned.id)}?subTab=tables',
                           ),
                           onOpenReception: (receptionId) {
                             ref
@@ -368,9 +374,39 @@ class WeddingListScreen extends ConsumerWidget {
               children: [
                 TextField(
                   controller: ctrl,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Link hoặc mã lời mời',
                     hintText: 'https://inviteme.vn/co-host/...',
+                    suffixIcon: IconButton(
+                      tooltip: 'Quét QR mã lời mời',
+                      icon: Icon(
+                        Icons.qr_code_scanner_rounded,
+                        size: 20,
+                        color: ui.roseAccent,
+                      ),
+                      onPressed: () async {
+                        final scan =
+                            await ref.read(qrScannerServiceProvider).scanQr();
+                        if (!context.mounted) return;
+                        if (scan.status == QrScanStatus.scanned &&
+                            scan.rawValue != null &&
+                            scan.rawValue!.isNotEmpty) {
+                          setSheet(() {
+                            ctrl.text = scan.rawValue!;
+                            errorText = null;
+                          });
+                        } else if (scan.status == QrScanStatus.unsupported) {
+                          setSheet(() {
+                            errorText =
+                                'Quét camera hỗ trợ trên điện thoại. Hãy dán mã lời mời vào ô trên.';
+                          });
+                        } else if (scan.status == QrScanStatus.failed) {
+                          setSheet(() {
+                            errorText = scan.errorMessage;
+                          });
+                        }
+                      },
+                    ),
                   ),
                 ),
                 if (errorText != null) ...[
@@ -616,6 +652,55 @@ class WeddingListScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  Builder(
+                    builder: (ctx) {
+                      final logs = DiagnosticLogBuffer.instance.entries;
+                      return Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: ui.surfaceMuted,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: ui.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                logs.isEmpty
+                                    ? 'Nhật ký chẩn đoán: không có lỗi ghi nhận.'
+                                    : 'Nhật ký chẩn đoán: ${logs.length} mục (đã ẩn dữ liệu cá nhân).',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: ui.textMuted,
+                                ),
+                              ),
+                            ),
+                            if (logs.isNotEmpty)
+                              TextButton(
+                                onPressed: () async {
+                                  final dump = logs
+                                      .map(
+                                        (e) =>
+                                            '[${e.timestamp.toIso8601String()}] ${e.source}: ${e.message}',
+                                      )
+                                      .join('\n');
+                                  await Clipboard.setData(
+                                    ClipboardData(text: dump),
+                                  );
+                                  if (context.mounted) {
+                                    context.showSnackBar(
+                                      'Đã sao chép nhật ký chẩn đoán (ẩn PII).',
+                                    );
+                                  }
+                                },
+                                child: const Text('Sao chép'),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                   const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: () {
@@ -704,11 +789,13 @@ class _OwnerWeddingHeroCard extends ConsumerWidget {
   const _OwnerWeddingHeroCard({
     required this.wedding,
     required this.onOpenWedding,
+    required this.onOpenQuickSeating,
     required this.onOpenReception,
   });
 
   final WeddingSummary wedding;
   final VoidCallback onOpenWedding;
+  final VoidCallback onOpenQuickSeating;
   final ValueChanged<String> onOpenReception;
 
   @override
@@ -853,6 +940,54 @@ class _OwnerWeddingHeroCard extends ConsumerWidget {
                   ],
                   const SizedBox(height: 16),
                 ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onOpenWedding,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: ui.textPrimary,
+                          side: BorderSide(color: ui.border),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
+                        label: const Text(
+                          'Đón khách',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onOpenQuickSeating,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: ui.textPrimary,
+                          side: BorderSide(color: ui.border),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(Icons.table_restaurant_outlined, size: 16),
+                        label: const Text(
+                          'Sơ đồ bàn',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 UiPrimaryButton(
                   label: 'Mở bảng điều hành',
                   icon: Icons.arrow_forward_rounded,

@@ -1779,3 +1779,314 @@ final class OpsCoHostInvitation extends Equatable {
   @override
   List<Object?> get props => [id, email, status, weddingTitle, permissions];
 }
+
+final class OpsSeatingArrangePreview extends Equatable {
+  const OpsSeatingArrangePreview({
+    required this.sourceVersion,
+    required this.sourceFingerprint,
+    required this.algorithmVersion,
+    required this.newlyAssignedCount,
+    required this.preservedCount,
+    required this.unassignedCount,
+    required this.releasedCount,
+    this.warnings = const [],
+  });
+
+  factory OpsSeatingArrangePreview.fromJson(Map<String, dynamic> json) {
+    final rawUnassigned = json['unassigned'] is List
+        ? json['unassigned'] as List
+        : const <dynamic>[];
+    final rawReleased = json['releasedAssignments'] is List
+        ? json['releasedAssignments'] as List
+        : const <dynamic>[];
+    final rawWarnings = json['warnings'] is List
+        ? json['warnings'] as List
+        : const <dynamic>[];
+    return OpsSeatingArrangePreview(
+      sourceVersion: (json['sourceVersion'] as num?)?.toInt() ?? 0,
+      sourceFingerprint: (json['sourceFingerprint'] ?? '').toString(),
+      algorithmVersion: (json['algorithmVersion'] ?? '').toString(),
+      newlyAssignedCount: (json['newlyAssignedCount'] as num?)?.toInt() ?? 0,
+      preservedCount: (json['preservedCount'] as num?)?.toInt() ?? 0,
+      unassignedCount: rawUnassigned.length,
+      releasedCount: rawReleased.length,
+      warnings: rawWarnings.map((w) => w.toString()).toList(),
+    );
+  }
+
+  final int sourceVersion;
+  final String sourceFingerprint;
+  final String algorithmVersion;
+  final int newlyAssignedCount;
+  final int preservedCount;
+  final int unassignedCount;
+  final int releasedCount;
+  final List<String> warnings;
+
+  @override
+  List<Object?> get props => [
+        sourceVersion,
+        sourceFingerprint,
+        algorithmVersion,
+        newlyAssignedCount,
+        preservedCount,
+        unassignedCount,
+        releasedCount,
+        warnings,
+      ];
+}
+
+final class OpsRsvpSideStat extends Equatable {
+  const OpsRsvpSideStat({
+    required this.side,
+    required this.invited,
+    required this.responded,
+    required this.expected,
+  });
+
+  factory OpsRsvpSideStat.fromJson(Map<String, dynamic> json) {
+    return OpsRsvpSideStat(
+      side: (json['side'] ?? '').toString(),
+      invited: (json['invited'] as num?)?.toInt() ?? 0,
+      responded: (json['responded'] as num?)?.toInt() ?? 0,
+      expected: (json['expected'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final String side;
+  final int invited;
+  final int responded;
+  final int expected;
+
+  @override
+  List<Object?> get props => [side, invited, responded, expected];
+}
+
+final class OpsRsvpDashboard extends Equatable {
+  const OpsRsvpDashboard({
+    required this.invited,
+    required this.attending,
+    required this.maybe,
+    required this.declined,
+    required this.notResponded,
+    required this.responseRate,
+    required this.expectedPeople,
+    required this.companions,
+    required this.maybePeople,
+    required this.lockedGuests,
+    required this.needsActionCount,
+    this.bySide = const [],
+  });
+
+  factory OpsRsvpDashboard.fromJson(Map<String, dynamic> json) {
+    final inv = json['invitations'] is Map<String, dynamic>
+        ? json['invitations'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final ppl = json['people'] is Map<String, dynamic>
+        ? json['people'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final act = json['needsAction'] is Map<String, dynamic>
+        ? json['needsAction'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final rawSides =
+        json['bySide'] is List ? json['bySide'] as List : const <dynamic>[];
+    return OpsRsvpDashboard(
+      invited: (inv['invited'] as num?)?.toInt() ?? 0,
+      attending: (inv['attending'] as num?)?.toInt() ?? 0,
+      maybe: (inv['maybe'] as num?)?.toInt() ?? 0,
+      declined: (inv['declined'] as num?)?.toInt() ?? 0,
+      notResponded: (inv['notResponded'] as num?)?.toInt() ?? 0,
+      responseRate: (inv['responseRate'] as num?)?.toDouble() ?? 0,
+      expectedPeople: (ppl['expected'] as num?)?.toInt() ?? 0,
+      companions: (ppl['companions'] as num?)?.toInt() ?? 0,
+      maybePeople: (ppl['maybe'] as num?)?.toInt() ?? 0,
+      lockedGuests: (json['lockedGuests'] as num?)?.toInt() ?? 0,
+      needsActionCount: (act['invitations'] as num?)?.toInt() ?? 0,
+      bySide: rawSides
+          .whereType<Map<String, dynamic>>()
+          .map(OpsRsvpSideStat.fromJson)
+          .toList(),
+    );
+  }
+
+  final int invited;
+  final int attending;
+  final int maybe;
+  final int declined;
+  final int notResponded;
+  final double responseRate;
+  final int expectedPeople;
+  final int companions;
+  final int maybePeople;
+  final int lockedGuests;
+  final int needsActionCount;
+  final List<OpsRsvpSideStat> bySide;
+
+  bool get allLocked => invited > 0 && lockedGuests >= invited;
+
+  @override
+  List<Object?> get props => [
+        invited,
+        attending,
+        maybe,
+        declined,
+        notResponded,
+        responseRate,
+        expectedPeople,
+        companions,
+        maybePeople,
+        lockedGuests,
+        needsActionCount,
+        bySide,
+      ];
+}
+
+final class OpsRsvpReminderSummary extends Equatable {
+  const OpsRsvpReminderSummary({
+    required this.notResponded,
+    required this.canRemindNow,
+    required this.autoEnabled,
+    required this.sentCount,
+    required this.pendingCount,
+    required this.failedCount,
+    this.emailConfigured = true,
+  });
+
+  factory OpsRsvpReminderSummary.fromJson(Map<String, dynamic> json) {
+    final counts = json['counts'] is Map<String, dynamic>
+        ? json['counts'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    return OpsRsvpReminderSummary(
+      notResponded: (json['notResponded'] as num?)?.toInt() ?? 0,
+      canRemindNow: (json['canRemindNow'] as num?)?.toInt() ?? 0,
+      autoEnabled: json['autoEnabled'] == true,
+      sentCount: (counts['sent'] as num?)?.toInt() ?? 0,
+      pendingCount: (counts['pending'] as num?)?.toInt() ?? 0,
+      failedCount: (counts['failed'] as num?)?.toInt() ?? 0,
+      emailConfigured: json['emailConfigured'] != false,
+    );
+  }
+
+  final int notResponded;
+  final int canRemindNow;
+  final bool autoEnabled;
+  final int sentCount;
+  final int pendingCount;
+  final int failedCount;
+  final bool emailConfigured;
+
+  @override
+  List<Object?> get props => [
+        notResponded,
+        canRemindNow,
+        autoEnabled,
+        sentCount,
+        pendingCount,
+        failedCount,
+        emailConfigured,
+      ];
+}
+
+final class OpsThankYouTemplate extends Equatable {
+  const OpsThankYouTemplate({
+    required this.id,
+    required this.title,
+    required this.status,
+    required this.tone,
+    this.content,
+  });
+
+  factory OpsThankYouTemplate.fromJson(Map<String, dynamic> json) {
+    return OpsThankYouTemplate(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? json['tone'] ?? 'Mẫu thiệp cảm ơn').toString(),
+      status: (json['status'] ?? 'DRAFT').toString(),
+      tone: (json['tone'] ?? '').toString(),
+      content: (json['content'] ?? json['body']) as String?,
+    );
+  }
+
+  final String id;
+  final String title;
+  final String status;
+  final String tone;
+  final String? content;
+
+  bool get isApproved => status.toUpperCase() == 'APPROVED';
+
+  @override
+  List<Object?> get props => [id, title, status, tone, content];
+}
+
+final class OpsThankYouRecipient extends Equatable {
+  const OpsThankYouRecipient({
+    required this.guestId,
+    required this.name,
+    this.email,
+    this.phone,
+    this.attended = false,
+    this.hasGift = false,
+    this.alreadySent = false,
+  });
+
+  factory OpsThankYouRecipient.fromJson(Map<String, dynamic> json) {
+    return OpsThankYouRecipient(
+      guestId: (json['guestId'] ?? json['id'] ?? '').toString(),
+      name: (json['recipientName'] ?? json['guestName'] ?? json['name'] ?? 'Khách mời')
+          .toString(),
+      email: json['email'] as String?,
+      phone: json['phone'] as String?,
+      attended: json['attended'] == true || json['checkedIn'] == true,
+      hasGift: json['hasGift'] == true || ((json['giftAmount'] as num?) ?? 0) > 0,
+      alreadySent: json['alreadySent'] == true || json['sentAt'] != null,
+    );
+  }
+
+  final String guestId;
+  final String name;
+  final String? email;
+  final String? phone;
+  final bool attended;
+  final bool hasGift;
+  final bool alreadySent;
+
+  @override
+  List<Object?> get props =>
+      [guestId, name, email, phone, attended, hasGift, alreadySent];
+}
+
+final class OpsThankYouBatch extends Equatable {
+  const OpsThankYouBatch({
+    required this.id,
+    required this.status,
+    required this.totalCount,
+    required this.sentCount,
+    required this.failedCount,
+    required this.pendingCount,
+    this.createdAt,
+  });
+
+  factory OpsThankYouBatch.fromJson(Map<String, dynamic> json) {
+    return OpsThankYouBatch(
+      id: (json['id'] ?? '').toString(),
+      status: (json['status'] ?? 'PENDING').toString(),
+      totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
+      sentCount: (json['sentCount'] as num?)?.toInt() ?? 0,
+      failedCount: (json['failedCount'] as num?)?.toInt() ?? 0,
+      pendingCount: (json['pendingCount'] as num?)?.toInt() ?? 0,
+      createdAt: json['createdAt'] as String?,
+    );
+  }
+
+  final String id;
+  final String status;
+  final int totalCount;
+  final int sentCount;
+  final int failedCount;
+  final int pendingCount;
+  final String? createdAt;
+
+  @override
+  List<Object?> get props =>
+      [id, status, totalCount, sentCount, failedCount, pendingCount, createdAt];
+}

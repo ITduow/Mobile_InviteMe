@@ -125,3 +125,43 @@ final opsInvitationPreviewProvider = FutureProvider.autoDispose
         );
   },
 );
+
+final opsRsvpDashboardProvider = FutureProvider.autoDispose
+    .family<OpsRsvpDashboard, ({String weddingId, String? receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).getRsvpDashboard(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
+final opsRsvpReminderSummaryProvider = FutureProvider.autoDispose
+    .family<OpsRsvpReminderSummary, ({String weddingId, String? receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).getRsvpReminderSummary(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
+final opsThankYouTemplatesProvider = FutureProvider.autoDispose
+    .family<List<OpsThankYouTemplate>, String>((ref, weddingId) {
+  return ref.watch(opsRepositoryProvider).listThankYouTemplates(weddingId);
+});
+
+final opsThankYouRecipientsProvider = FutureProvider.autoDispose
+    .family<List<OpsThankYouRecipient>, ({String weddingId, String? receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).listThankYouRecipients(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
+final opsThankYouBatchesProvider = FutureProvider.autoDispose
+    .family<List<OpsThankYouBatch>, String>((ref, weddingId) {
+  return ref.watch(opsRepositoryProvider).listThankYouBatches(weddingId);
+});

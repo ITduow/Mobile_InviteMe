@@ -1633,3 +1633,100 @@ List<SeatDotPoint> seatPositionsForShape(String shape, int capacity) {
   }
   return positions;
 }
+
+final class GuestRsvpHubReception extends Equatable {
+  const GuestRsvpHubReception({
+    required this.receptionInvitationId,
+    required this.receptionId,
+    required this.label,
+    required this.rsvp,
+    this.venueName,
+    this.startsAt,
+  });
+
+  factory GuestRsvpHubReception.fromJson(Map<String, dynamic> json) {
+    final rsvpMap = json['rsvp'] is Map<String, dynamic>
+        ? json['rsvp'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final name = (json['receptionName'] ??
+            json['invitationTitle'] ??
+            json['receptionType'] ??
+            'Buổi tiệc')
+        .toString();
+    return GuestRsvpHubReception(
+      receptionInvitationId: (json['receptionInvitationId'] ?? '').toString(),
+      receptionId: (json['receptionId'] ?? '').toString(),
+      label: name,
+      venueName: json['venueName'] as String?,
+      startsAt: json['startsAt'] as String?,
+      rsvp: GuestRsvpData.fromJson(rsvpMap),
+    );
+  }
+
+  final String receptionInvitationId;
+  final String receptionId;
+  final String label;
+  final String? venueName;
+  final String? startsAt;
+  final GuestRsvpData rsvp;
+
+  @override
+  List<Object?> get props =>
+      [receptionInvitationId, receptionId, label, venueName, startsAt, rsvp];
+}
+
+final class GuestRsvpHubData extends Equatable {
+  const GuestRsvpHubData({
+    required this.weddingTitle,
+    required this.recipientName,
+    required this.receptions,
+  });
+
+  factory GuestRsvpHubData.fromJson(Map<String, dynamic> json) {
+    final rawReceptions = json['receptions'] is List
+        ? json['receptions'] as List
+        : const <dynamic>[];
+    return GuestRsvpHubData(
+      weddingTitle: (json['weddingTitle'] ?? 'Đám cưới').toString(),
+      recipientName: (json['recipientName'] ?? 'Quý khách').toString(),
+      receptions: rawReceptions
+          .whereType<Map<String, dynamic>>()
+          .map(GuestRsvpHubReception.fromJson)
+          .where((r) => r.receptionInvitationId.isNotEmpty)
+          .toList(),
+    );
+  }
+
+  final String weddingTitle;
+  final String recipientName;
+  final List<GuestRsvpHubReception> receptions;
+
+  @override
+  List<Object?> get props => [weddingTitle, recipientName, receptions];
+}
+
+final class GuestThankYouLetter extends Equatable {
+  const GuestThankYouLetter({
+    required this.guestName,
+    required this.weddingTitle,
+    required this.content,
+    this.sentAt,
+  });
+
+  factory GuestThankYouLetter.fromJson(Map<String, dynamic> json) {
+    return GuestThankYouLetter(
+      guestName: (json['guestName'] ?? 'Quý khách').toString(),
+      weddingTitle: (json['weddingTitle'] ?? 'Cô dâu & Chú rể').toString(),
+      content: (json['content'] ?? '').toString(),
+      sentAt: json['sentAt'] as String?,
+    );
+  }
+
+  final String guestName;
+  final String weddingTitle;
+  final String content;
+  final String? sentAt;
+
+  @override
+  List<Object?> get props => [guestName, weddingTitle, content, sentAt];
+}

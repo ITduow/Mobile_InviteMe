@@ -4,7 +4,7 @@ import '../../../../../core/utils/vietnamese_text.dart';
 import '../../../domain/ops_models.dart';
 import 'checkin_hub_palette.dart';
 
-enum CheckInGuestFilter { all, arrived, pending, unseated, extra }
+enum CheckInGuestFilter { all, arrived, pending, unseated, extra, hasNote }
 
 /// Tab 3 — "Khách (M)": Search + 5 dynamic Filter Pills + 1-tap action list.
 class CheckInAllGuestsTab extends StatelessWidget {
@@ -51,6 +51,7 @@ class CheckInAllGuestsTab extends StatelessWidget {
         CheckInGuestFilter.pending => g.isSeated && !g.isCheckedIn,
         CheckInGuestFilter.unseated => !g.isSeated,
         CheckInGuestFilter.extra => g.isExtra,
+        CheckInGuestFilter.hasNote => (g.note?.trim().isNotEmpty ?? false),
       };
     }).toList();
   }
@@ -62,6 +63,8 @@ class CheckInAllGuestsTab extends StatelessWidget {
         plan.places.where((g) => g.isSeated && !g.isCheckedIn).length;
     final unseatedCnt = plan.places.where((g) => !g.isSeated).length;
     final extraCnt = plan.places.where((g) => g.isExtra).length;
+    final noteCnt =
+        plan.places.where((g) => g.note?.trim().isNotEmpty ?? false).length;
 
     final filtered = filterPlaces(
       plan.places,
@@ -75,6 +78,7 @@ class CheckInAllGuestsTab extends StatelessWidget {
       (CheckInGuestFilter.pending, 'Chưa đến ($pendingCnt)'),
       (CheckInGuestFilter.unseated, 'Chưa có bàn ($unseatedCnt)'),
       (CheckInGuestFilter.extra, 'Vãng lai / Đi kèm ($extraCnt)'),
+      (CheckInGuestFilter.hasNote, 'Có lưu ý ($noteCnt)'),
     ];
 
     return Column(
