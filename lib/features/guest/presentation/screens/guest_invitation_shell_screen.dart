@@ -203,36 +203,17 @@ class _InvitationOverviewTab extends ConsumerWidget {
   }
 
   Future<void> _addToGoogleCalendar(GuestInvitationDetail detail) async {
-    final start = detail.startsAt != null
-        ? DateTime.tryParse(detail.startsAt!)?.toUtc()
-        : null;
-    if (start == null) return;
-    final end = start.add(const Duration(hours: 3));
-    String fmt(DateTime dt) =>
-        '${dt.year.toString().padLeft(4, '0')}'
-        '${dt.month.toString().padLeft(2, '0')}'
-        '${dt.day.toString().padLeft(2, '0')}T'
-        '${dt.hour.toString().padLeft(2, '0')}'
-        '${dt.minute.toString().padLeft(2, '0')}'
-        '${dt.second.toString().padLeft(2, '0')}Z';
-
-    final location = [
-      if (detail.venueName != null && detail.venueName!.isNotEmpty)
-        detail.venueName!,
-      if (detail.venueAddress != null && detail.venueAddress!.isNotEmpty)
-        detail.venueAddress!,
-    ].join(' - ');
-
-    final uri = Uri.https('calendar.google.com', '/calendar/render', {
-      'action': 'TEMPLATE',
-      'text': detail.receptionName?.isNotEmpty == true
-          ? '${detail.weddingTitle} · ${detail.receptionName}'
-          : detail.weddingTitle,
-      'dates': '${fmt(start)}/${fmt(end)}',
-      if (location.isNotEmpty) 'location': location,
-      'details': 'Thiệp mời gửi tới ${detail.addressedName} (InviteMe).',
-    });
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final uri = buildGoogleCalendarEventUri(
+      weddingTitle: detail.weddingTitle,
+      addressedName: detail.addressedName,
+      receptionName: detail.receptionName,
+      startsAtIso: detail.startsAt,
+      venueName: detail.venueName,
+      venueAddress: detail.venueAddress,
+    );
+    if (uri != null) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   String? _countdownLabel(DateTime? eventTime) {
@@ -973,6 +954,22 @@ class _GuestQrTicketTabState extends ConsumerState<_GuestQrTicketTab> {
     }
   }
 
+  Future<void> _addToCalendar() async {
+    final d = widget.detail;
+    if (d == null) return;
+    final uri = buildGoogleCalendarEventUri(
+      weddingTitle: d.weddingTitle,
+      addressedName: d.addressedName,
+      receptionName: d.receptionName,
+      startsAtIso: d.startsAt,
+      venueName: d.venueName,
+      venueAddress: d.venueAddress,
+    );
+    if (uri != null) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final token = widget.token;
@@ -985,6 +982,16 @@ class _GuestQrTicketTabState extends ConsumerState<_GuestQrTicketTab> {
         ? null
         : buildGoogleMapsDirectionsUri(
             mapUrl: detail.mapUrl,
+            venueName: detail.venueName,
+            venueAddress: detail.venueAddress,
+          );
+    final calendarUri = detail == null
+        ? null
+        : buildGoogleCalendarEventUri(
+            weddingTitle: detail.weddingTitle,
+            addressedName: detail.addressedName,
+            receptionName: detail.receptionName,
+            startsAtIso: detail.startsAt,
             venueName: detail.venueName,
             venueAddress: detail.venueAddress,
           );
@@ -1222,84 +1229,103 @@ class _GuestQrTicketTabState extends ConsumerState<_GuestQrTicketTab> {
                             roundedFull: true,
                           ),
                         ),
-                      if (qrAsync.valueOrNull != null || mapsUri != null) ...[
+                      if (qrAsync.valueOrNull != null ||
+                          mapsUri != null ||
+                          calendarUri != null) ...[
                         const SizedBox(height: 10),
-                        Row(
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
                           children: [
                             if (qrAsync.valueOrNull != null)
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: _savingQr
-                                      ? null
-                                      : () => _saveQrToGallery(
-                                            qrAsync.valueOrNull!,
-                                          ),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: ui.textPrimary,
-                                    side: BorderSide(color: ui.border),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 11,
-                                      horizontal: 10,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  icon: _savingQr
-                                      ? const SizedBox(
-                                          width: 14,
-                                          height: 14,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(
-                                          Icons.download_rounded,
-                                          size: 16,
+                              OutlinedButton.icon(
+                                onPressed: _savingQr
+                                    ? null
+                                    : () => _saveQrToGallery(
+                                          qrAsync.valueOrNull!,
                                         ),
-                                  label: Text(
-                                    _savingQr
-                                        ? 'Đang lưu...'
-                                        : 'Lưu ảnh QR',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: ui.textPrimary,
+                                  side: BorderSide(color: ui.border),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                icon: _savingQr
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.download_rounded,
+                                        size: 16,
+                                      ),
+                                label: Text(
+                                  _savingQr ? 'Đang lưu...' : 'Lưu ảnh QR',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),
-                            if (qrAsync.valueOrNull != null && mapsUri != null)
-                              const SizedBox(width: 8),
                             if (mapsUri != null)
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: _openVenueDirections,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: ui.roseAccent,
-                                    side: BorderSide(color: ui.roseTintBorder),
-                                    backgroundColor: ui.roseTintBg,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 11,
-                                      horizontal: 10,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
+                              OutlinedButton.icon(
+                                onPressed: _openVenueDirections,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: ui.roseAccent,
+                                  side: BorderSide(color: ui.roseTintBorder),
+                                  backgroundColor: ui.roseTintBg,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 12,
                                   ),
-                                  icon: const Icon(
-                                    Icons.directions_outlined,
-                                    size: 16,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
-                                  label: const Text(
-                                    'Chỉ đường',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                ),
+                                icon: const Icon(
+                                  Icons.directions_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text(
+                                  'Chỉ đường',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            if (calendarUri != null)
+                              OutlinedButton.icon(
+                                onPressed: _addToCalendar,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: ui.textPrimary,
+                                  side: BorderSide(color: ui.border),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.event_available_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text(
+                                  'Thêm lịch',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),

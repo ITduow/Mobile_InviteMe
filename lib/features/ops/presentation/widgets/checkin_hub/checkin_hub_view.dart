@@ -21,6 +21,7 @@ import 'checkin_table_editor_sheets.dart';
 import 'checkin_tables_tab.dart';
 import 'checkin_walkin_and_companion_sheets.dart';
 import 'fast_gate_result_sheet.dart';
+import 'ops_conflict_dialog.dart';
 
 enum CheckInHubSubTab { groups, tables, guests }
 
@@ -95,6 +96,22 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
     final key = (weddingId: widget.weddingId, receptionId: _receptionId);
     ref.invalidate(opsSeatingPlanProvider(key));
     ref.invalidate(opsArrivalsProvider(key));
+  }
+
+  Future<void> _handleMutationFailure(AppFailure f) async {
+    if (!mounted) return;
+    if (isVersionConflictFailure(f)) {
+      final shouldReload = await showSeatingConflictDialog(
+        context,
+        detailMessage: f.message,
+      );
+      if (shouldReload && mounted) {
+        _refreshPlan();
+        _showToast('Đã tải sơ đồ mới nhất');
+      }
+      return;
+    }
+    _showToast(f.message);
   }
 
   void _showToast(String message, {Future<void> Function()? onUndo}) {
@@ -307,7 +324,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         _showToast('Mất mạng — đã lưu Check-in vào hàng đợi offline');
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -338,7 +355,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         );
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -421,7 +438,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         );
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -501,7 +518,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
       _refreshPlan();
       if (mounted) _showToast('Đã mở bàn dự phòng ${table.name}');
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -544,7 +561,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         );
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -573,7 +590,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         _showToast('Đã cập nhật ${draft.name} (${draft.capacity} ghế)');
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -607,7 +624,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         );
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -662,7 +679,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
       _refreshPlan();
       if (mounted) _showToast('Đã xóa bàn ${table.name}');
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -689,7 +706,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         );
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -766,7 +783,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         );
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -829,7 +846,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         }
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -912,7 +929,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
         _showToast('Mất mạng — đã lưu khách vãng lai vào hàng đợi offline');
       }
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -958,7 +975,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
       }
       if (mounted) _showToast('Đã thêm ${draft.name} vào ${grp.groupName}');
     } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
+      await _handleMutationFailure(f);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

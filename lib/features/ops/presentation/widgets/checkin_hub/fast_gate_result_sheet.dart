@@ -101,7 +101,7 @@ class _FastGateResultSheetBody extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -279,15 +279,18 @@ class _FastGateResultSheetBody extends StatelessWidget {
                                     : CheckInHubPalette.gray600,
                               ),
                               const SizedBox(width: 5),
-                              Text(
-                                '${p.personName?.isNotEmpty == true ? p.personName : 'Khách #${p.position}'}'
-                                '${p.seatNumber != null ? ' · G${p.seatNumber}' : ''}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: p.checkedIn
-                                      ? CheckInHubPalette.emerald900
-                                      : CheckInHubPalette.gray800,
+                              Flexible(
+                                child: Text(
+                                  '${p.personName?.isNotEmpty == true ? p.personName : 'Khách #${p.position}'}'
+                                  '${p.seatNumber != null ? ' · G${p.seatNumber}' : ''}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: p.checkedIn
+                                        ? CheckInHubPalette.emerald900
+                                        : CheckInHubPalette.gray800,
+                                  ),
                                 ),
                               ),
                             ],

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.inviteme.app",
+      "sha256_cert_fingerprints": [
+        "25:01:43:ED:BD:11:0F:F1:89:79:A6:84:FC:C9:43:50:8B:6D:2C:F1:98:8A:9C:06:FB:48:6C:17:AE:13:C3:1B"
+      ]
+    }
+  }
+]

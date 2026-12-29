@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["REPLACE_TEAM_ID.com.inviteme.app"],
+        "components": [
+          { "/": "/invite/*", "comment": "Personal guest wedding invitation" },
+          { "/": "/i/*", "comment": "Short guest wedding invitation link" },
+          { "/": "/bao-hy/*", "comment": "Public wedding announcement" },
+          { "/": "/announcements/*", "comment": "Public wedding announcement (EN path)" }
+        ]
+      }
+    ]
+  }
+}
