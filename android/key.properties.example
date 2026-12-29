@@ -1,0 +1,10 @@
+# Copy this file to android/key.properties (git-ignored) before building a Play Store release.
+# Generate a keystore once with:
+#   keytool -genkey -v -keystore android/upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+# Remember to register the release keystore SHA-1 in Google Cloud Console (Android OAuth Client)
+# and SHA-256 in inviteme.vn/.well-known/assetlinks.json.
+
+storePassword=REPLACE_WITH_STORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=upload
+storeFile=../upload-keystore.jks

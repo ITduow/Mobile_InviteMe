@@ -57,7 +57,9 @@ final class MethodChannelQrImageSaverService implements QrImageSaverService {
   bool get isSupported {
     final override = _supportedOverride;
     if (override != null) return override;
-    return !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    return !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
   }
 
   @override
@@ -138,4 +140,44 @@ Uri? buildGoogleMapsDirectionsUri({
     '/maps/dir/',
     {'api': '1', 'destination': destination},
   );
+}
+
+/// Builds a Google Calendar "Add Event" template URI for a wedding reception.
+Uri? buildGoogleCalendarEventUri({
+  required String weddingTitle,
+  required String addressedName,
+  String? receptionName,
+  String? startsAtIso,
+  String? venueName,
+  String? venueAddress,
+}) {
+  final start = startsAtIso != null ? DateTime.tryParse(startsAtIso)?.toUtc() : null;
+  if (start == null) return null;
+  final end = start.add(const Duration(hours: 3));
+
+  String fmt(DateTime dt) =>
+      '${dt.year.toString().padLeft(4, '0')}'
+      '${dt.month.toString().padLeft(2, '0')}'
+      '${dt.day.toString().padLeft(2, '0')}T'
+      '${dt.hour.toString().padLeft(2, '0')}'
+      '${dt.minute.toString().padLeft(2, '0')}'
+      '${dt.second.toString().padLeft(2, '0')}Z';
+
+  final location = [
+    if (venueName != null && venueName.trim().isNotEmpty) venueName.trim(),
+    if (venueAddress != null && venueAddress.trim().isNotEmpty)
+      venueAddress.trim(),
+  ].join(' - ');
+
+  final title = receptionName != null && receptionName.trim().isNotEmpty
+      ? '$weddingTitle · ${receptionName.trim()}'
+      : weddingTitle;
+
+  return Uri.https('calendar.google.com', '/calendar/render', {
+    'action': 'TEMPLATE',
+    'text': title,
+    'dates': '${fmt(start)}/${fmt(end)}',
+    if (location.isNotEmpty) 'location': location,
+    'details': 'Thiệp mời gửi tới $addressedName (InviteMe).',
+  });
 }

@@ -47,3 +47,9 @@ app.*.map.json
 # Local environment secrets (keep env.example.json tracked)
 /env/prod.json
 /env/*.local.json
+
+# Android release signing secrets & obfuscation symbols
+*.jks
+*.keystore
+/android/key.properties
+/build/debug-info/
