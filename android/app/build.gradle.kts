@@ -34,17 +34,17 @@ android {
             dimension = "default"
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            resValue("string", "app_name", "InviteME Dev")
+            resValue("string", "app_name", "InviteMe")
         }
         create("staging") {
             dimension = "default"
             applicationIdSuffix = ".stg"
             versionNameSuffix = "-stg"
-            resValue("string", "app_name", "InviteME Stg")
+            resValue("string", "app_name", "InviteMe")
         }
         create("prod") {
             dimension = "default"
-            resValue("string", "app_name", "InviteME")
+            resValue("string", "app_name", "InviteMe")
         }
     }
 

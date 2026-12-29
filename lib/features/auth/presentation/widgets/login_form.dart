@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -23,6 +24,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _googleLoading = false;
 
   @override
   void dispose() {
@@ -43,7 +45,9 @@ class _LoginFormState extends ConsumerState<LoginForm> {
   }
 
   Future<void> _onGoogleSignIn() async {
+    if (_googleLoading) return;
     final env = ref.read(envConfigProvider);
+    setState(() => _googleLoading = true);
     try {
       final googleSignIn = GoogleSignIn(
         scopes: const ['email', 'profile'],
@@ -57,13 +61,26 @@ class _LoginFormState extends ConsumerState<LoginForm> {
       if (idToken == null || idToken.isEmpty) {
         if (mounted) {
           context.showSnackBar(
-            'Không lấy được Google ID token. Hãy cấu hình GOOGLE_WEB_CLIENT_ID.',
+            'Không lấy được Google ID token. Hãy kiểm tra GOOGLE_WEB_CLIENT_ID và SHA-1 Android trên Google Cloud.',
             isError: true,
           );
         }
         return;
       }
       await ref.read(loginControllerProvider.notifier).submitGoogle(idToken);
+    } on PlatformException catch (e) {
+      final raw = '${e.code} ${e.message ?? ''}';
+      if (raw.contains('12501') || e.code == 'sign_in_canceled') {
+        return;
+      }
+      if (mounted) {
+        final message = raw.contains('ApiException: 10') || raw.contains('10:')
+            ? 'Ứng dụng Android chưa được khai báo SHA-1 trên Google Cloud Console (lỗi 10).'
+            : raw.contains('ApiException: 7') || e.code == 'network_error'
+                ? 'Lỗi kết nối mạng khi đăng nhập Google. Vui lòng thử lại.'
+                : 'Đăng nhập Google thất bại (${e.code}). Vui lòng thử lại.';
+        context.showSnackBar(message, isError: true);
+      }
     } catch (_) {
       if (mounted) {
         context.showSnackBar(
@@ -71,6 +88,8 @@ class _LoginFormState extends ConsumerState<LoginForm> {
           isError: true,
         );
       }
+    } finally {
+      if (mounted) setState(() => _googleLoading = false);
     }
   }
 
@@ -88,7 +107,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
     });
 
     final loginState = ref.watch(loginControllerProvider);
-    final isLoading = loginState.isLoading;
+    final isLoading = loginState.isLoading || _googleLoading;
 
     return Form(
       key: _formKey,
