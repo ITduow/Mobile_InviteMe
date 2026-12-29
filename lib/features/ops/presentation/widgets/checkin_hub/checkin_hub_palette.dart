@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 
-/// Exact minimalist high-contrast color tokens matching the iPhone Check-in Prototype.
+/// Crisp Pure White Luxury Minimal color tokens for the Check-in Hub.
 abstract final class CheckInHubPalette {
   static const Color white = Color(0xFFFFFFFF);
-  static const Color gray50 = Color(0xFFF9FAFB);
-  static const Color gray100 = Color(0xFFF3F4F6);
-  static const Color gray200 = Color(0xFFE5E7EB);
-  static const Color gray300 = Color(0xFFD1D5DB);
-  static const Color gray400 = Color(0xFF9CA3AF);
-  static const Color gray500 = Color(0xFF6B7280);
-  static const Color gray600 = Color(0xFF4B5563);
-  static const Color gray700 = Color(0xFF374151);
-  static const Color gray800 = Color(0xFF1F2937);
-  static const Color gray900 = Color(0xFF111827);
+  static const Color gray50 = Color(0xFFF7F7F9);
+  static const Color gray100 = Color(0xFFF1F2F5);
+  static const Color gray200 = Color(0xFFECECEF);
+  static const Color gray300 = Color(0xFFD4D4D8);
+  static const Color gray400 = Color(0xFFA1A1AA);
+  static const Color gray500 = Color(0xFF71717A);
+  static const Color gray600 = Color(0xFF52525B);
+  static const Color gray700 = Color(0xFF3F3F46);
+  static const Color gray800 = Color(0xFF27272A);
+  static const Color gray900 = Color(0xFF111114);
 
   static const Color emerald50 = Color(0xFFECFDF5);
   static const Color emerald200 = Color(0xFFA7F3D0);

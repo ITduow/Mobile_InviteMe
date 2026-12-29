@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,6 +33,7 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text?.trim();
     if (text != null && text.isNotEmpty) {
+      unawaited(HapticFeedback.selectionClick());
       setState(() {
         _inputController.text = text;
         _inputError = null;
@@ -74,13 +77,13 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
             title: 'Ví thiệp của khách mời',
             leading: canPop
                 ? InkWell(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     onTap: () => Navigator.of(context).maybePop(),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
                       child: Icon(
                         Icons.chevron_left_rounded,
-                        size: 22,
+                        size: 24,
                         color: ui.textSecondary,
                       ),
                     ),
@@ -93,37 +96,45 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
               onPressed: () => context.go(RoutePaths.login),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
+                  horizontal: 11,
+                  vertical: 7,
                 ),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                side: BorderSide(color: ui.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
-              icon: const Icon(Icons.login_rounded, size: 15),
+              icon: const Icon(Icons.login_rounded, size: 14),
               label: const Text('Chủ tiệc', style: TextStyle(fontSize: 12)),
             ),
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
               children: [
                 UiSectionCard(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
                         'Mở thiệp cưới nhanh',
                         style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
                           color: ui.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Text(
-                        'Dán link thiệp nhận qua Zalo/SMS, link báo hỷ hoặc mã trên thiệp giấy để xem lịch trình, xác nhận RSVP và lấy vé QR.',
-                        style: TextStyle(fontSize: 12, color: ui.textMuted),
+                        'Dán link Zalo/SMS, link báo hỷ hoặc mã trên thiệp giấy để xem lịch trình, RSVP và lấy vé QR.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.4,
+                          color: ui.textMuted,
+                        ),
                       ),
                       const SizedBox(height: 14),
                       TextField(
@@ -138,145 +149,208 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
                           prefixIcon: const Icon(Icons.link_rounded, size: 18),
                           suffixIcon: TextButton(
                             onPressed: _pasteFromClipboard,
-                            child: const Text(
+                            child: Text(
                               'Dán',
                               style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: ui.roseAccent,
                               ),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       UiPrimaryButton(
                         label: 'Mở thiệp mời',
                         icon: Icons.mail_outline_rounded,
+                        tone: UiButtonTone.brand,
                         onPressed: _openInvitation,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 26),
                 UiSectionHeading('Thiệp đã lưu trên máy (${saved.length})'),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 if (saved.isEmpty)
-                  UiSectionCard(
-                    padding: const EdgeInsets.all(22),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.bookmark_border_rounded,
-                          size: 32,
-                          color: ui.textMuted,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Chưa có thiệp nào được lưu. Khi bạn mở một thiệp mời, thiệp sẽ tự động lưu tại đây để ngày tiệc mở lại nhanh 1 chạm.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12.5, color: ui.textMuted),
-                        ),
-                      ],
-                    ),
+                  const UiEmptyStateCard(
+                    icon: Icons.favorite_border_rounded,
+                    title: 'Ví thiệp đang trống',
+                    subtitle:
+                        'Khi bạn mở một thiệp mời, thiệp sẽ tự động lưu tại đây để ngày tiệc mở lại Vé QR & Sơ đồ bàn chỉ với 1 chạm.',
                   )
                 else
-                  UiSectionCard(
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < saved.length; i++) ...[
-                          if (i > 0) Divider(height: 1, color: ui.divider),
-                          InkWell(
+                  Column(
+                    children: [
+                      for (var i = 0; i < saved.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 12),
+                        UiSectionCard(
+                          child: InkWell(
                             onTap: () => context.push(
                               RoutePaths.guestInvitePath(saved[i].token),
                             ),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 13,
-                              ),
-                              child: Row(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Container(
-                                    width: 36,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      color: ui.roseTintBg,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: ui.roseTintBorder,
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        width: 40,
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                          color: ui.roseTintBg,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Icon(
+                                          Icons.favorite_rounded,
+                                          size: 18,
+                                          color: ui.roseAccent,
+                                        ),
                                       ),
-                                    ),
-                                    child: Icon(
-                                      Icons.favorite_rounded,
-                                      size: 17,
-                                      color: ui.roseAccent,
-                                    ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              saved[i].title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: editorialTextStyle(
+                                                context,
+                                                fontSize: 21,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              [
+                                                if (saved[i]
+                                                    .recipientName
+                                                    .isNotEmpty)
+                                                  saved[i].recipientName,
+                                                if (saved[i].venueName !=
+                                                        null &&
+                                                    saved[i]
+                                                        .venueName!
+                                                        .isNotEmpty)
+                                                  saved[i].venueName!,
+                                              ].join(' · '),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: ui.textMuted,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Xóa khỏi ví',
+                                        visualDensity: VisualDensity.compact,
+                                        icon: Icon(
+                                          Icons.close_rounded,
+                                          size: 17,
+                                          color: ui.textMuted,
+                                        ),
+                                        onPressed: () => ref
+                                            .read(
+                                              guestWalletProvider.notifier,
+                                            )
+                                            .remove(saved[i].token),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          saved[i].title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
-                                            color: ui.textPrimary,
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _WalletQuickPill(
+                                          icon: Icons.qr_code_2_rounded,
+                                          label: 'Vé QR',
+                                          onTap: () => context.push(
+                                            '${RoutePaths.guestInvitePath(saved[i].token)}?tab=2',
                                           ),
                                         ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          [
-                                            if (saved[i]
-                                                .recipientName
-                                                .isNotEmpty)
-                                              saved[i].recipientName,
-                                            if (saved[i].venueName != null &&
-                                                saved[i].venueName!.isNotEmpty)
-                                              saved[i].venueName!,
-                                          ].join(' · '),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            color: ui.textMuted,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: _WalletQuickPill(
+                                          icon: Icons.table_restaurant_outlined,
+                                          label: 'Sơ đồ bàn',
+                                          onTap: () => context.push(
+                                            '${RoutePaths.guestInvitePath(saved[i].token)}?tab=3',
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                  ),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 18,
-                                    color: ui.textMuted,
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Xóa khỏi ví',
-                                    icon: Icon(
-                                      Icons.close_rounded,
-                                      size: 17,
-                                      color: ui.textMuted,
-                                    ),
-                                    onPressed: () => ref
-                                        .read(guestWalletProvider.notifier)
-                                        .remove(saved[i].token),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
                             ),
                           ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WalletQuickPill extends StatelessWidget {
+  const _WalletQuickPill({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Material(
+      color: ui.surfaceMuted,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(11),
+        side: BorderSide(color: ui.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15, color: ui.textPrimary),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: ui.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

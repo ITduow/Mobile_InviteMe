@@ -375,15 +375,22 @@ void main() {
         expect(find.text('Studio Sơ đồ bàn'), findsOneWidget);
         expect(find.text('Kéo ghế'), findsOneWidget);
         expect(find.text('Kéo bàn'), findsOneWidget);
-        expect(find.text('Thêm bàn / Vật thể'), findsOneWidget);
-        expect(find.text('Gợi ý xếp bàn'), findsOneWidget);
-        expect(find.text('Dự trù bàn DP'), findsOneWidget);
+        expect(find.byTooltip('Thêm bàn / Vật thể'), findsOneWidget);
+        expect(find.byTooltip('Công cụ sơ đồ'), findsOneWidget);
         expect(find.text('Đã lưu'), findsOneWidget);
 
         // Kéo ghế mode is active by default: interactive seat circles + unseated guest tray visible
         expect(find.byKey(const Key('studio-seat-t1-1')), findsOneWidget);
         expect(find.byKey(const Key('studio-seat-t1-2')), findsOneWidget);
         expect(find.byKey(const Key('studio-seat-t2-1')), findsOneWidget);
+        expect(find.text('Phạm Minh Châu'), findsOneWidget);
+
+        // Collapse and re-expand the unseated guest tray
+        await tester.tap(find.byTooltip('Thu gọn danh sách'));
+        await tester.pump();
+        expect(find.text('Phạm Minh Châu'), findsNothing);
+        await tester.tap(find.byTooltip('Mở danh sách'));
+        await tester.pump();
         expect(find.text('Phạm Minh Châu'), findsOneWidget);
 
         // Tap an unseated guest chip to pick them up for 2-tap seating
@@ -396,7 +403,14 @@ void main() {
         await tester.tap(find.text('Bỏ chọn'));
         await tester.pump();
 
-        // Open Palette and drop a Hall Object ('Cửa vào') -> switches to Kéo bàn & enables Lưu bố cục
+        // Open Công cụ sơ đồ sheet -> verifies Gợi ý xếp bàn, Dự trù bàn DP, Đang công bố
+        await tester.tap(find.byTooltip('Công cụ sơ đồ'));
+        await tester.pumpAndSettle();
+        expect(find.text('Gợi ý xếp bàn'), findsOneWidget);
+        expect(find.text('Dự trù bàn DP'), findsOneWidget);
+        expect(find.text('Đang công bố'), findsOneWidget);
+
+        // Open Palette via 'Thêm bàn / Vật thể' and drop a Hall Object ('Cửa vào') -> enables Lưu bố cục
         await tester.tap(find.text('Thêm bàn / Vật thể'));
         await tester.pumpAndSettle();
         expect(find.text('Bàn tròn'), findsOneWidget);
@@ -443,7 +457,8 @@ void main() {
         expect(find.text('Studio Sơ đồ bàn'), findsOneWidget);
         expect(find.text('Kéo ghế'), findsNothing);
         expect(find.text('Kéo bàn'), findsNothing);
-        expect(find.text('Thêm bàn / Vật thể'), findsNothing);
+        expect(find.byTooltip('Thêm bàn / Vật thể'), findsNothing);
+        expect(find.byTooltip('Công cụ sơ đồ'), findsNothing);
         expect(find.text('Lưu bố cục'), findsNothing);
         expect(find.text('Phạm Minh Châu'), findsNothing);
       },

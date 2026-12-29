@@ -80,6 +80,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: RouteNames.guestInvite,
         builder: (context, state) => GuestInvitationShellScreen(
           token: state.pathParameters['token'] ?? '',
+          initialTab:
+              int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0,
         ),
       ),
       GoRoute(

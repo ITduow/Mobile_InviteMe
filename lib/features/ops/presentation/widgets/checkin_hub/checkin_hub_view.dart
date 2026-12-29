@@ -1030,6 +1030,49 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
                 ],
               ),
             ),
+            if (!inDetail &&
+                _subTab == CheckInHubSubTab.groups &&
+                canCheckIn &&
+                _toastMessage == null)
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: Material(
+                  color: CheckInHubPalette.gray900,
+                  elevation: 4,
+                  shadowColor: const Color(0x331F1B1A),
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => _handleQrLookup(plan),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.qr_code_scanner_rounded,
+                            size: 18,
+                            color: CheckInHubPalette.white,
+                          ),
+                          SizedBox(width: 7),
+                          Text(
+                            'Quét nhanh',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: CheckInHubPalette.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (_toastMessage != null)
               Positioned(
                 left: 16,
