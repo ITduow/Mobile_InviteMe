@@ -6,10 +6,10 @@ import '../../../../core/error/app_failure.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
 import '../../../../shared/ui/app_ui_components.dart';
 import '../../../../shared/ui/app_ui_tokens.dart';
+import '../../../../shared/ui/wedding_cover_frame.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../domain/entities/guest_models.dart';
 import '../providers/guest_providers.dart';
-import '../widgets/studio_invitation_viewer.dart';
 
 class GuestAnnouncementScreen extends ConsumerStatefulWidget {
   const GuestAnnouncementScreen({
@@ -157,16 +157,23 @@ class _GuestAnnouncementScreenState
                           if (detail.coverImageUrl != null &&
                               detail.coverImageUrl!.isNotEmpty) ...[
                             ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: AspectRatio(
-                                aspectRatio: 16 / 10,
-                                child: StudioSmartImage(
-                                  rawUrl: detail.coverImageUrl,
+                              borderRadius: BorderRadius.circular(16),
+                              child: WeddingCoverFrameWidget(
+                                weddingTitle: detail.coupleNames,
+                                coverImageUrl: detail.coverImageUrl,
+                                webBaseUrl: webBaseUrl,
+                                apiOrigin: apiOrigin,
+                                config: const WeddingCoverFrameConfig(
+                                  aspect: CoverAspectPreset.classic3x2,
+                                  frameStyle: CoverFrameStyle.doubleGold,
+                                  focal: CoverFocalAlignment.top,
+                                ),
+                                onTapImage: () => showWeddingCoverLightbox(
+                                  context,
+                                  rawUrl: detail.coverImageUrl!,
                                   webBaseUrl: webBaseUrl,
                                   apiOrigin: apiOrigin,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
-                                  errorWidget: const SizedBox.shrink(),
+                                  title: detail.coupleNames,
                                 ),
                               ),
                             ),

@@ -10,6 +10,7 @@ import '../../../../core/services/qr_image_saver_service.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
 import '../../../../shared/ui/app_ui_components.dart';
 import '../../../../shared/ui/app_ui_tokens.dart';
+import '../../../../shared/ui/wedding_cover_frame.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../domain/entities/guest_models.dart';
 import '../providers/guest_providers.dart';
@@ -324,17 +325,23 @@ class _InvitationOverviewTab extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (detail.effectiveCoverImageUrl != null)
-                      SizedBox(
+                      WeddingCoverFrameWidget(
                         key: const Key('guest-summary-cover-image'),
-                        height: 172,
-                        child: StudioSmartImage(
-                          rawUrl: detail.effectiveCoverImageUrl,
+                        weddingTitle: detail.weddingTitle,
+                        coverImageUrl: detail.effectiveCoverImageUrl,
+                        webBaseUrl: webBaseUrl,
+                        apiOrigin: apiOrigin,
+                        config: const WeddingCoverFrameConfig(
+                          aspect: CoverAspectPreset.classic3x2,
+                          frameStyle: CoverFrameStyle.galleryMat,
+                          focal: CoverFocalAlignment.top,
+                        ),
+                        onTapImage: () => showWeddingCoverLightbox(
+                          context,
+                          rawUrl: detail.effectiveCoverImageUrl!,
                           webBaseUrl: webBaseUrl,
                           apiOrigin: apiOrigin,
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          height: 172,
-                          placeholderColor: ui.roseTintBg,
+                          title: detail.weddingTitle,
                         ),
                       ),
                     Padding(
