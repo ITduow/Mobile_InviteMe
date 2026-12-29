@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/services/qr_scanner_service.dart';
 import '../../../../../core/utils/vietnamese_text.dart';
 import '../../../domain/ops_models.dart';
 import 'checkin_hub_palette.dart';
@@ -538,7 +539,10 @@ class _CompanionSheetBodyState extends State<_CompanionSheetBody> {
 }
 
 /// Bottom Sheet for QR code / ticket lookup from the "Quét QR" header button.
-Future<String?> showCheckInQrLookupSheet(BuildContext context) {
+Future<String?> showCheckInQrLookupSheet(
+  BuildContext context, {
+  Future<QrScanResult> Function()? onScanCamera,
+}) {
   final ctrl = TextEditingController();
   return showModalBottomSheet<String>(
     context: context,
@@ -597,7 +601,7 @@ Future<String?> showCheckInQrLookupSheet(BuildContext context) {
                 const SizedBox(height: 14),
                 TextField(
                   controller: ctrl,
-                  autofocus: true,
+                  autofocus: onScanCamera == null,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (v) {
                     if (v.trim().isNotEmpty) Navigator.of(ctx).pop(v.trim());
@@ -640,6 +644,34 @@ Future<String?> showCheckInQrLookupSheet(BuildContext context) {
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
                   ),
                 ),
+                if (onScanCamera != null) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final result = await onScanCamera();
+                      if (!ctx.mounted) return;
+                      if (result.status == QrScanStatus.scanned &&
+                          result.rawValue != null &&
+                          result.rawValue!.isNotEmpty) {
+                        Navigator.of(ctx).pop(result.rawValue);
+                      }
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: CheckInHubPalette.gray900,
+                      side: const BorderSide(color: CheckInHubPalette.gray200),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.photo_camera_outlined, size: 17),
+                    label: const Text(
+                      'Mở camera quét QR',
+                      style:
+                          TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

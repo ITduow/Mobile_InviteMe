@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../../core/error/app_failure.dart';
 import '../../../../../core/offline/offline_queue_service.dart';
+import '../../../../../core/services/qr_scanner_service.dart';
 import '../../../../../shared/widgets/async_value_widget.dart';
 import '../../../../weddings/domain/wedding_models.dart';
 import '../../../domain/ops_models.dart';
@@ -127,7 +128,33 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
   }
 
   Future<void> _handleQrLookup(OpsSeatingPlan plan) async {
-    final code = await showCheckInQrLookupSheet(context);
+    final scanner = ref.read(qrScannerServiceProvider);
+    String? code;
+
+    if (scanner.isCameraSupported) {
+      final scanResult = await scanner.scanQr();
+      if (!mounted) return;
+      switch (scanResult.status) {
+        case QrScanStatus.scanned:
+          code = scanResult.rawValue;
+        case QrScanStatus.cancelled:
+          return;
+        case QrScanStatus.failed:
+          _showToast(
+            scanResult.errorMessage ??
+                'Không mở được camera. Vui lòng nhập mã thủ công.',
+          );
+          code = await showCheckInQrLookupSheet(
+            context,
+            onScanCamera: scanner.scanQr,
+          );
+        case QrScanStatus.unsupported:
+          code = await showCheckInQrLookupSheet(context);
+      }
+    } else {
+      code = await showCheckInQrLookupSheet(context);
+    }
+
     if (code == null || code.isEmpty || !mounted) return;
     setState(() => _busy = true);
     try {
