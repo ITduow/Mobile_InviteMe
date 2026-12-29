@@ -120,6 +120,25 @@ final class WeddingAccess extends Equatable {
     return tabs;
   }
 
+  /// Consolidated 3-tab bottom navigation matching the unified Check-in Hub UX:
+  /// - `OpsTab.checkin`: Unified "Đón khách" hub (Groups / Tables & Map / All Guests)
+  /// - `OpsTab.gifts`: Gift desk & reconciliation (if permitted)
+  /// - `OpsTab.control`: Control center, RSVP approval, notifications & settings
+  List<OpsTab> shellNavTabs() {
+    final tabs = <OpsTab>[];
+    if (can(WeddingPermissions.checkinManage) ||
+        can(WeddingPermissions.seatingView)) {
+      tabs.add(OpsTab.checkin);
+    }
+    if (can(WeddingPermissions.giftRecord) ||
+        can(WeddingPermissions.giftView) ||
+        can(WeddingPermissions.giftEdit)) {
+      tabs.add(OpsTab.gifts);
+    }
+    tabs.add(OpsTab.control);
+    return tabs;
+  }
+
   /// Co-hosts with only GIFT_RECORD can record envelopes/gifts at the desk
   /// without ever viewing total wedding gift amounts.
   bool get canViewGiftTotals =>

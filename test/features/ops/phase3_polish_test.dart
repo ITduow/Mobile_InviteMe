@@ -12,6 +12,7 @@ import 'package:invite_me/features/guest/data/guest_repository.dart';
 import 'package:invite_me/features/guest/domain/entities/guest_models.dart';
 import 'package:invite_me/features/guest/presentation/providers/guest_providers.dart';
 import 'package:invite_me/features/guest/presentation/screens/guest_wallet_screen.dart';
+import 'package:invite_me/features/ops/domain/ops_models.dart';
 import 'package:invite_me/features/ops/presentation/providers/ops_providers.dart';
 import 'package:invite_me/features/ops/presentation/screens/wedding_ops_shell_screen.dart';
 import 'package:invite_me/features/weddings/domain/wedding_models.dart';
@@ -245,6 +246,16 @@ void main() {
               .overrideWith((ref) async => [reception]),
           weddingAccessProvider((weddingId: weddingId, receptionId: 'r-1'))
               .overrideWith((ref) async => access),
+          opsSeatingPlanProvider((weddingId: weddingId, receptionId: 'r-1'))
+              .overrideWith(
+            (ref) async => const OpsSeatingPlan(
+              version: 1,
+              tables: [],
+              totalAssigned: 0,
+              totalArrived: 0,
+              arrivedUnseatedCount: 0,
+            ),
+          ),
           opsUnreadCountProvider(weddingId).overrideWith((ref) async => 2),
           offlineQueueProvider.overrideWith((ref) {
             final notifier = OfflineQueueNotifier(const OfflineQueueService(null));
@@ -260,7 +271,8 @@ void main() {
       );
     }
 
-    testWidgets('Owner sees all 5 tabs, Chủ tiệc badge, and toggleable Live chip',
+    testWidgets(
+        'Owner sees consolidated 3 nav tabs (Đón khách, Quà mừng, Điều hành), Chủ tiệc badge, and toggleable Live chip',
         (tester) async {
       const ownerAccess = WeddingAccess(
         weddingId: weddingId,
@@ -273,11 +285,9 @@ void main() {
       await tester.pumpWidget(buildOpsHarness(access: ownerAccess));
       await tester.pumpAndSettle();
 
-      expect(find.text('Chủ tiệc'), findsOneWidget);
+      expect(find.textContaining('Chủ tiệc'), findsOneWidget);
       expect(find.text('Live'), findsOneWidget);
-      expect(find.text('Check-in'), findsOneWidget);
-      expect(find.text('Vãng lai'), findsOneWidget);
-      expect(find.text('Sơ đồ'), findsOneWidget);
+      expect(find.text('Đón khách / Check-in'), findsOneWidget);
       expect(find.text('Quà mừng'), findsOneWidget);
       expect(find.text('Điều hành'), findsOneWidget);
 
@@ -287,7 +297,7 @@ void main() {
     });
 
     testWidgets(
-        'Check-in only Co-host sees 3 tabs, hides Sơ đồ & Quà mừng, and shows offline banner',
+        'Check-in only Co-host sees 2 nav tabs (Đón khách, Điều hành), hides Quà mừng, and shows offline banner',
         (tester) async {
       const cohostAccess = WeddingAccess(
         weddingId: weddingId,
@@ -311,11 +321,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Đồng tổ chức'), findsOneWidget);
-      expect(find.text('Check-in'), findsOneWidget);
-      expect(find.text('Vãng lai'), findsOneWidget);
+      expect(find.textContaining('Đồng tổ chức'), findsOneWidget);
+      expect(find.text('Đón khách / Check-in'), findsOneWidget);
       expect(find.text('Điều hành'), findsOneWidget);
-      expect(find.text('Sơ đồ'), findsNothing);
       expect(find.text('Quà mừng'), findsNothing);
       expect(find.text('Đồng bộ ngay'), findsOneWidget);
     });

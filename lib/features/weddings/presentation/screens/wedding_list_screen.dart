@@ -5,10 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/error/app_failure.dart';
 import '../../../../core/offline/offline_queue_service.dart';
 import '../../../../core/router/route_names.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/theme_mode_provider.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
+import '../../../../shared/ui/app_ui_components.dart';
+import '../../../../shared/ui/app_ui_tokens.dart';
+import '../../../../shared/ui/inviteme_brand_logo.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../guest/domain/entities/guest_models.dart';
@@ -24,79 +25,95 @@ class WeddingListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authSessionProvider).valueOrNull;
     final weddingsAsync = ref.watch(weddingsListProvider);
+    final queue = ref.watch(offlineQueueProvider);
+    final ui = context.ui;
+
+    final initials = (session != null && session.user.fullName.isNotEmpty)
+        ? session.user.fullName[0].toUpperCase()
+        : (session != null && session.user.email.isNotEmpty)
+            ? session.user.email[0].toUpperCase()
+            : 'U';
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Không gian điều hành tiệc'),
-        actions: [
-          IconButton(
-            tooltip: 'Nhận lời mời Co-host',
-            icon: const Icon(Icons.mark_email_read_outlined),
-            onPressed: () => _showAcceptCoHostDialog(context, ref),
-          ),
-          IconButton(
-            tooltip: 'Ví thiệp khách mời',
-            icon: const Icon(Icons.qr_code_2_rounded),
-            onPressed: () => context.push(RoutePaths.guestWallet),
-          ),
-          IconButton(
-            tooltip: 'Cài đặt & Hồ sơ',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => _showSettingsSheet(context, ref),
-          ),
-          IconButton(
-            tooltip: 'Đăng xuất',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () => ref.read(authSessionProvider.notifier).logout(),
-          ),
-        ],
-      ),
+      backgroundColor: ui.bg,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (session != null)
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-              color: AppColors.brideSoft,
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    child: Text(
-                      (session.user.fullName.isNotEmpty
-                              ? session.user.fullName[0]
-                              : session.user.email[0])
-                          .toUpperCase(),
+          UiStickyHeader(
+            kicker: 'Không gian điều hành',
+            title: 'Đám cưới của bạn',
+            leading: const InviteMeBrandLogo(
+              size: BrandLogoSize.sm,
+              markOnly: true,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _HeaderIconBtn(
+                  tooltip: 'Ví thiệp khách mời',
+                  icon: Icons.qr_code_2_rounded,
+                  onTap: () => context.push(RoutePaths.guestWallet),
+                ),
+                const SizedBox(width: 6),
+                _HeaderIconBtn(
+                  tooltip: 'Nhận lời mời Co-host',
+                  icon: Icons.mark_email_read_outlined,
+                  onTap: () => _showAcceptCoHostSheet(context, ref),
+                ),
+                const SizedBox(width: 6),
+                InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => _showSettingsSheet(context, ref),
+                  child: Tooltip(
+                    message: 'Cài đặt & Hồ sơ',
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: ui.ctaBg,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        initials,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: ui.ctaFg,
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
+                ),
+              ],
+            ),
+            bottom: session != null
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: Text(
                           session.user.fullName.isNotEmpty
-                              ? session.user.fullName
+                              ? '${session.user.fullName} · ${session.user.email}'
                               : session.user.email,
-                          style: context.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: ui.textMuted),
                         ),
-                        Text(
-                          'Chủ tiệc & Đồng tổ chức dùng chung không gian vận hành trực tiếp.',
-                          style: context.textTheme.bodySmall,
+                      ),
+                      if (queue.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        UiStatusPill(
+                          text: '${queue.length} offline',
+                          background: ui.amberBg,
+                          foreground: ui.amberText,
+                          borderColor: ui.amberBorder,
+                          roundedFull: true,
                         ),
                       ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                    ],
+                  )
+                : null,
+          ),
           Expanded(
             child: AsyncValueWidget<List<WeddingSummary>>(
               value: weddingsAsync,
@@ -105,36 +122,62 @@ class WeddingListScreen extends ConsumerWidget {
                 if (weddings.isEmpty) {
                   return Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.celebration_outlined,
-                            size: 48,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            'Chưa có đám cưới nào',
-                            style: context.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                      padding: const EdgeInsets.all(24),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 320),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: ui.surfaceSubtle,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                Icons.celebration_outlined,
+                                color: ui.textPrimary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            'Tạo đám cưới trên Web InviteMe hoặc nhận lời mời Đồng tổ chức từ Cô dâu / Chú rể.',
-                            textAlign: TextAlign.center,
-                            style: context.textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          OutlinedButton.icon(
-                            onPressed: () =>
-                                ref.invalidate(weddingsListProvider),
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Tải lại'),
-                          ),
-                        ],
+                            const SizedBox(height: 14),
+                            Text(
+                              'Chưa có đám cưới nào',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: ui.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Tạo đám cưới trên Web InviteMe hoặc nhận lời mời Đồng tổ chức từ Cô dâu / Chú rể.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: ui.textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                OutlinedButton(
+                                  onPressed: () =>
+                                      ref.invalidate(weddingsListProvider),
+                                  child: const Text('Tải lại'),
+                                ),
+                                const SizedBox(width: 8),
+                                UiPrimaryButton(
+                                  label: 'Nhận lời mời',
+                                  compact: true,
+                                  onPressed: () =>
+                                      _showAcceptCoHostSheet(context, ref),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );
@@ -145,101 +188,36 @@ class WeddingListScreen extends ConsumerWidget {
                     ref.invalidate(weddingsListProvider);
                     await ref.read(weddingsListProvider.future);
                   },
-                  child: ListView.separated(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    itemCount: weddings.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (context, index) {
-                      final wedding = weddings[index];
-                      return Card(
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.sm,
-                          ),
-                          leading: CircleAvatar(
-                            backgroundColor: wedding.isOwner
-                                ? AppColors.brideSoft
-                                : AppColors.groomSoft,
-                            foregroundColor: wedding.isOwner
-                                ? AppColors.primary
-                                : AppColors.secondary,
-                            child: Icon(
-                              wedding.isOwner
-                                  ? Icons.favorite_rounded
-                                  : Icons.groups_rounded,
-                            ),
-                          ),
-                          title: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  wedding.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: wedding.isOwner
-                                      ? AppColors.brideSoft
-                                      : AppColors.groomSoft,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: wedding.isOwner
-                                        ? AppColors.brideBorder
-                                        : AppColors.groomBorder,
-                                  ),
-                                ),
-                                child: Text(
-                                  wedding.isOwner ? 'Chủ tiệc' : 'Đồng tổ chức',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: wedding.isOwner
-                                        ? AppColors.primary
-                                        : AppColors.secondary,
-                                  ),
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      UiSectionHeading(
+                        'Danh sách tiệc (${weddings.length})',
+                      ),
+                      const SizedBox(height: 10),
+                      UiSectionCard(
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < weddings.length; i++) ...[
+                              if (i > 0)
+                                Divider(height: 1, color: ui.divider),
+                              _WeddingRow(
+                                wedding: weddings[i],
+                                onTap: () => context.push(
+                                  RoutePaths.weddingOpsPath(weddings[i].id),
                                 ),
                               ),
                             ],
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              [
-                                if (wedding.venueName != null &&
-                                    wedding.venueName!.isNotEmpty)
-                                  wedding.venueName!,
-                                if (wedding.mainEventAt != null &&
-                                    wedding.mainEventAt!.isNotEmpty)
-                                  wedding.mainEventAt!.split('T').first,
-                              ].isEmpty
-                                  ? 'Chạm để mở bảng vận hành tiệc'
-                                  : [
-                                      if (wedding.venueName != null &&
-                                          wedding.venueName!.isNotEmpty)
-                                        wedding.venueName!,
-                                      if (wedding.mainEventAt != null &&
-                                          wedding.mainEventAt!.isNotEmpty)
-                                        wedding.mainEventAt!.split('T').first,
-                                    ].join(' · '),
-                            ),
-                          ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: () => context.push(
-                            RoutePaths.weddingOpsPath(wedding.id),
-                          ),
+                          ],
                         ),
-                      );
-                    },
+                      ),
+                      const SizedBox(height: 14),
+                      UiDashedActionButton(
+                        icon: Icons.mark_email_read_outlined,
+                        label: '+ Nhập mã lời mời Đồng tổ chức',
+                        onPressed: () => _showAcceptCoHostSheet(context, ref),
+                      ),
+                    ],
                   ),
                 );
               },
@@ -250,138 +228,139 @@ class WeddingListScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _showAcceptCoHostDialog(
+  Future<void> _showAcceptCoHostSheet(
     BuildContext context,
     WidgetRef ref,
   ) async {
     final ctrl = TextEditingController();
     OpsCoHostInvitation? preview;
-    String? dialogError;
+    String? errorText;
     var busy = false;
 
-    await showDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          title: const Text('Nhận lời mời Đồng tổ chức'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: ctrl,
-                decoration: const InputDecoration(
-                  labelText: 'Link hoặc mã lời mời Co-host',
-                  hintText: 'Dán link từ email lời mời...',
-                ),
-              ),
-              if (dialogError != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  dialogError!,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
-                    fontSize: 12,
+        builder: (context, setSheet) {
+          final ui = context.ui;
+          return UiBottomSheetShell(
+            title: 'Nhận lời mời Đồng tổ chức',
+            subtitle: 'Dán link hoặc mã lời mời Co-host từ email của Chủ tiệc.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: ctrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Link hoặc mã lời mời',
+                    hintText: 'https://inviteme.vn/co-host/...',
                   ),
                 ),
-              ],
-              if (preview != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.groomSoft,
-                    borderRadius: BorderRadius.circular(10),
+                if (errorText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorText!,
+                    style: TextStyle(fontSize: 12, color: ui.redText),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        preview!.weddingTitle,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        'Quyền: ${preview!.permissions.join(", ")}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ],
+                ],
+                if (preview != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: ui.surfaceMuted,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: ui.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          preview!.weddingTitle,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: ui.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Quyền được cấp: ${preview!.permissions.join(", ")}',
+                          style: TextStyle(fontSize: 12, color: ui.textMuted),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: busy ? null : () => Navigator.of(ctx).pop(),
-              child: const Text('Đóng'),
-            ),
-            if (preview == null)
-              FilledButton(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        final token =
-                            GuestInvitationTokenParser.extractToken(ctrl.text);
-                        if (token == null || token.isEmpty) {
-                          setDialog(
-                            () => dialogError = 'Hãy dán mã hoặc link hợp lệ.',
+                ],
+                const SizedBox(height: 16),
+                if (preview == null)
+                  UiPrimaryButton(
+                    label: 'Kiểm tra lời mời',
+                    loading: busy,
+                    onPressed: () async {
+                      final token =
+                          GuestInvitationTokenParser.extractToken(ctrl.text);
+                      if (token == null || token.isEmpty) {
+                        setSheet(
+                          () => errorText = 'Hãy dán mã hoặc link hợp lệ.',
+                        );
+                        return;
+                      }
+                      setSheet(() {
+                        busy = true;
+                        errorText = null;
+                      });
+                      try {
+                        final info = await ref
+                            .read(opsRepositoryProvider)
+                            .previewCoHostInvitation(token);
+                        setSheet(() {
+                          preview = info;
+                          busy = false;
+                        });
+                      } on AppFailure catch (f) {
+                        setSheet(() {
+                          errorText = f.message;
+                          busy = false;
+                        });
+                      }
+                    },
+                  )
+                else
+                  UiPrimaryButton(
+                    label: 'Chấp nhận tham gia',
+                    loading: busy,
+                    onPressed: () async {
+                      final token =
+                          GuestInvitationTokenParser.extractToken(ctrl.text)!;
+                      setSheet(() {
+                        busy = true;
+                        errorText = null;
+                      });
+                      try {
+                        await ref
+                            .read(opsRepositoryProvider)
+                            .acceptCoHostInvitation(token);
+                        ref.invalidate(weddingsListProvider);
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (context.mounted) {
+                          context.showSnackBar(
+                            'Đã tham gia đồng tổ chức đám cưới!',
                           );
-                          return;
                         }
-                        setDialog(() {
-                          busy = true;
-                          dialogError = null;
+                      } on AppFailure catch (f) {
+                        setSheet(() {
+                          errorText = f.message;
+                          busy = false;
                         });
-                        try {
-                          final info = await ref
-                              .read(opsRepositoryProvider)
-                              .previewCoHostInvitation(token);
-                          setDialog(() {
-                            preview = info;
-                            busy = false;
-                          });
-                        } on AppFailure catch (f) {
-                          setDialog(() {
-                            dialogError = f.message;
-                            busy = false;
-                          });
-                        }
-                      },
-                child: const Text('Kiểm tra'),
-              )
-            else
-              FilledButton(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        final token =
-                            GuestInvitationTokenParser.extractToken(ctrl.text)!;
-                        setDialog(() {
-                          busy = true;
-                          dialogError = null;
-                        });
-                        try {
-                          await ref
-                              .read(opsRepositoryProvider)
-                              .acceptCoHostInvitation(token);
-                          ref.invalidate(weddingsListProvider);
-                          if (ctx.mounted) Navigator.of(ctx).pop();
-                          if (context.mounted) {
-                            context.showSnackBar(
-                              'Đã tham gia đồng tổ chức đám cưới!',
-                            );
-                          }
-                        } on AppFailure catch (f) {
-                          setDialog(() {
-                            dialogError = f.message;
-                            busy = false;
-                          });
-                        }
-                      },
-                child: const Text('Chấp nhận'),
-              ),
-          ],
-        ),
+                      }
+                    },
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
     ctrl.dispose();
@@ -397,142 +376,147 @@ class WeddingListScreen extends ConsumerWidget {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      backgroundColor: Colors.transparent,
       builder: (sheetCtx) => Consumer(
         builder: (context, sheetRef, _) {
           final mode = sheetRef.watch(themeModeProvider);
           final queue = sheetRef.watch(offlineQueueProvider);
+          final ui = context.ui;
+
           return StatefulBuilder(
-            builder: (context, setSheet) => Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                0,
-                AppSpacing.md,
-                MediaQuery.of(context).viewInsets.bottom + AppSpacing.lg,
-              ),
+            builder: (context, setSheet) => UiBottomSheetShell(
+              title: 'Cài đặt & Hồ sơ cá nhân',
+              subtitle: session?.user.email,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Cài đặt & Hồ sơ cá nhân',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
                   if (session != null) ...[
-                    const SizedBox(height: 4),
                     Text(
-                      session.user.email,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      'Tên hiển thị',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: ui.textSecondary,
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: 6),
                     Row(
                       children: [
                         Expanded(
                           child: TextField(
                             controller: nameController,
                             decoration: const InputDecoration(
-                              isDense: true,
-                              labelText: 'Tên hiển thị',
-                              prefixIcon: Icon(Icons.badge_outlined),
+                              hintText: 'Nhập tên hiển thị',
                             ),
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.sm),
-                        FilledButton(
-                          onPressed: savingName
-                              ? null
-                              : () async {
-                                  final next = nameController.text.trim();
-                                  if (next.isEmpty) return;
-                                  setSheet(() => savingName = true);
-                                  try {
-                                    await sheetRef
-                                        .read(authSessionProvider.notifier)
-                                        .updateDisplayName(next);
-                                    if (context.mounted) {
-                                      context.showSnackBar(
-                                        'Đã cập nhật tên hiển thị!',
-                                      );
-                                    }
-                                  } on AppFailure catch (f) {
-                                    if (context.mounted) {
-                                      context.showSnackBar(
-                                        f.message,
-                                        isError: true,
-                                      );
-                                    }
-                                  } finally {
-                                    if (context.mounted) {
-                                      setSheet(() => savingName = false);
-                                    }
-                                  }
-                                },
-                          child: Text(savingName ? '...' : 'Lưu'),
+                        const SizedBox(width: 8),
+                        UiPrimaryButton(
+                          label: 'Lưu',
+                          compact: true,
+                          loading: savingName,
+                          onPressed: () async {
+                            final next = nameController.text.trim();
+                            if (next.isEmpty) return;
+                            setSheet(() => savingName = true);
+                            try {
+                              await sheetRef
+                                  .read(authSessionProvider.notifier)
+                                  .updateDisplayName(next);
+                              if (context.mounted) {
+                                context.showSnackBar(
+                                  'Đã cập nhật tên hiển thị!',
+                                );
+                              }
+                            } on AppFailure catch (f) {
+                              if (context.mounted) {
+                                context.showSnackBar(
+                                  f.message,
+                                  isError: true,
+                                );
+                              }
+                            } finally {
+                              if (context.mounted) {
+                                setSheet(() => savingName = false);
+                              }
+                            }
+                          },
                         ),
                       ],
                     ),
+                    const SizedBox(height: 18),
                   ],
-                  const SizedBox(height: AppSpacing.lg),
                   Text(
                     'Giao diện (Sáng / Tối)',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: ui.textSecondary,
+                    ),
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        icon: Icon(Icons.brightness_auto_rounded, size: 16),
-                        label: Text('Hệ thống'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        icon: Icon(Icons.light_mode_outlined, size: 16),
-                        label: Text('Sáng'),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        icon: Icon(Icons.dark_mode_outlined, size: 16),
-                        label: Text('Tối'),
-                      ),
+                  const SizedBox(height: 6),
+                  UiSegmentedControl<ThemeMode>(
+                    selected: mode,
+                    items: const [
+                      (value: ThemeMode.system, label: 'Hệ thống'),
+                      (value: ThemeMode.light, label: 'Sáng'),
+                      (value: ThemeMode.dark, label: 'Tối'),
                     ],
-                    selected: {mode},
-                    onSelectionChanged: (selected) {
-                      sheetRef
-                          .read(themeModeProvider.notifier)
-                          .setMode(selected.first);
+                    onChanged: (next) =>
+                        sheetRef.read(themeModeProvider.notifier).setMode(next),
+                  ),
+                  const SizedBox(height: 18),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: ui.surfaceMuted,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: ui.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            queue.isEmpty
+                                ? 'Hàng đợi thao tác offline đang trống.'
+                                : 'Đang lưu ${queue.length} thao tác chờ đồng bộ.',
+                            style: TextStyle(fontSize: 12, color: ui.textMuted),
+                          ),
+                        ),
+                        if (queue.isNotEmpty)
+                          TextButton(
+                            onPressed: () async {
+                              await sheetRef
+                                  .read(offlineQueueProvider.notifier)
+                                  .clear();
+                              if (context.mounted) {
+                                context.showSnackBar(
+                                  'Đã xóa toàn bộ hàng đợi offline.',
+                                );
+                              }
+                            },
+                            child: const Text('Xóa'),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      ref.read(authSessionProvider.notifier).logout();
                     },
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          queue.isEmpty
-                              ? 'Hàng đợi thao tác offline đang trống.'
-                              : 'Đang lưu ${queue.length} thao tác chờ đồng bộ.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: ui.redText,
+                      side: BorderSide(color: ui.redBorder),
+                      backgroundColor: ui.redBg,
+                      minimumSize: const Size.fromHeight(44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      if (queue.isNotEmpty)
-                        TextButton(
-                          onPressed: () async {
-                            await sheetRef
-                                .read(offlineQueueProvider.notifier)
-                                .clear();
-                            if (context.mounted) {
-                              context.showSnackBar(
-                                'Đã xóa toàn bộ hàng đợi offline.',
-                              );
-                            }
-                          },
-                          child: const Text('Xóa hàng đợi'),
-                        ),
-                    ],
+                    ),
+                    icon: const Icon(Icons.logout_rounded, size: 17),
+                    label: const Text('Đăng xuất'),
                   ),
                 ],
               ),
@@ -542,5 +526,119 @@ class WeddingListScreen extends ConsumerWidget {
       ),
     );
     nameController.dispose();
+  }
+}
+
+class _HeaderIconBtn extends StatelessWidget {
+  const _HeaderIconBtn({
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: ui.surfaceMuted,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: ui.border),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 18, color: ui.textPrimary),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeddingRow extends StatelessWidget {
+  const _WeddingRow({
+    required this.wedding,
+    required this.onTap,
+  });
+
+  final WeddingSummary wedding;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final metaParts = [
+      if (wedding.venueName != null && wedding.venueName!.isNotEmpty)
+        wedding.venueName!,
+      if (wedding.mainEventAt != null && wedding.mainEventAt!.isNotEmpty)
+        wedding.mainEventAt!.split('T').first,
+    ];
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          wedding.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: ui.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      UiStatusPill(
+                        text: wedding.isOwner ? 'Chủ tiệc' : 'Đồng tổ chức',
+                        background:
+                            wedding.isOwner ? ui.ctaBg : ui.blueBg,
+                        foreground:
+                            wedding.isOwner ? ui.ctaFg : ui.blueText,
+                        roundedFull: true,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    metaParts.isEmpty
+                        ? 'Chạm để mở bảng vận hành tiệc'
+                        : metaParts.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: ui.textMuted,
+                      fontFeatures: AppUiTokens.tabularNums,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.chevron_right_rounded, size: 18, color: ui.textMuted),
+          ],
+        ),
+      ),
+    );
   }
 }

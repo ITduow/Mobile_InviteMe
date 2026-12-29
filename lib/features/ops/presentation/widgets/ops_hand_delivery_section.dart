@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_failure.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
 import '../../../../core/utils/vietnamese_text.dart';
+import '../../../../shared/ui/app_ui_components.dart';
+import '../../../../shared/ui/app_ui_tokens.dart';
 import '../../domain/ops_models.dart';
 import '../providers/ops_providers.dart';
 
@@ -64,6 +64,7 @@ class _OpsHandDeliverySectionState
 
   @override
   Widget build(BuildContext context) {
+    final ui = context.ui;
     final summaryAsync = ref.watch(
       opsDeliverySummaryProvider(
         (weddingId: widget.weddingId, receptionId: widget.receptionId),
@@ -75,110 +76,138 @@ class _OpsHandDeliverySectionState
       ),
     );
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.mark_as_unread_outlined,
-                  color: AppColors.primary,
-                  size: 20,
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(
-                    'Đánh dấu trao thiệp giấy tận tay',
-                    style: context.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            summaryAsync.whenOrNull(
-                  data: (s) => Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Đã trao tay: ${s.handDeliveredCount}/${s.totalInvitations} · '
-                      'Online: ${s.onlineTotalCount} · Chưa gửi: ${s.notSentAnyCount}',
-                      style: context.textTheme.bodySmall,
-                    ),
-                  ),
-                ) ??
-                const SizedBox.shrink(),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              onChanged: (v) => setState(() => _search = v),
-              decoration: const InputDecoration(
-                isDense: true,
-                labelText: 'Tìm nhanh tên khách cần trao thiệp',
-                prefixIcon: Icon(Icons.search_rounded, size: 18),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            guestsAsync.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.all(AppSpacing.sm),
-                child: Center(child: CircularProgressIndicator.adaptive()),
-              ),
-              error: (_, _) => Text(
-                'Không tải được danh sách thiệp giấy.',
-                style: context.textTheme.bodySmall,
-              ),
-              data: (guests) {
-                final q = _search.trim();
-                final filtered = q.isEmpty
-                    ? guests
-                    : guests
-                        .where(
-                          (g) =>
-                              matchesVietnameseQuery(g.recipientName, q) ||
-                              (g.phone ?? '').contains(q),
-                        )
-                        .toList();
-                if (filtered.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'Không có khách phù hợp.',
-                      style: context.textTheme.bodySmall,
-                    ),
-                  );
-                }
-                return Column(
-                  children: filtered
-                      .take(15)
-                      .map(
-                        (g) => SwitchListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          value: g.handDelivered,
-                          onChanged: _busy
-                              ? null
-                              : (v) => _toggleDelivered(g, v),
-                          title: Text(
-                            g.recipientName,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const UiSectionHeading('Trao thiệp giấy tận tay'),
+        const SizedBox(height: 8),
+        summaryAsync.whenOrNull(
+              data: (s) {
+                final pct = s.totalInvitations > 0
+                    ? (s.handDeliveredCount / s.totalInvitations).clamp(0.0, 1.0)
+                    : 0.0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(
+                    children: [
+                      UiStatGrid(
+                        stats: [
+                          (
+                            value: '${s.handDeliveredCount}',
+                            label: 'Đã trao tay',
+                            valueColor: ui.emeraldSolid,
                           ),
-                          subtitle: Text(
-                            g.handDelivered
-                                ? 'Đã trao tận tay'
-                                : 'Chưa trao thiệp giấy',
+                          (
+                            value: '${s.onlineTotalCount}',
+                            label: 'Đã gửi Online',
+                            valueColor: ui.textPrimary,
                           ),
+                          (
+                            value: '${s.notSentAnyCount}',
+                            label: 'Chưa gửi',
+                            valueColor: ui.amberSolid,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: pct,
+                          minHeight: 5,
+                          backgroundColor: ui.surfaceSubtle,
+                          color: ui.emeraldSolid,
                         ),
-                      )
-                      .toList(),
+                      ),
+                    ],
+                  ),
                 );
               },
-            ),
-          ],
+            ) ??
+            const SizedBox.shrink(),
+        UiSearchField(
+          hintText: 'Tìm nhanh tên khách cần trao thiệp...',
+          onChanged: (v) => setState(() => _search = v),
         ),
-      ),
+        const SizedBox(height: 10),
+        guestsAsync.when(
+          loading: () => const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator.adaptive()),
+          ),
+          error: (_, _) => UiSectionCard(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              'Không tải được danh sách thiệp giấy.',
+              style: TextStyle(fontSize: 12, color: ui.textMuted),
+            ),
+          ),
+          data: (guests) {
+            final q = _search.trim();
+            final filtered = q.isEmpty
+                ? guests
+                : guests
+                    .where(
+                      (g) =>
+                          matchesVietnameseQuery(g.recipientName, q) ||
+                          (g.phone ?? '').contains(q),
+                    )
+                    .toList();
+            if (filtered.isEmpty) {
+              return UiSectionCard(
+                padding: const EdgeInsets.all(18),
+                child: Center(
+                  child: Text(
+                    'Không có khách phù hợp.',
+                    style: TextStyle(fontSize: 12, color: ui.textMuted),
+                  ),
+                ),
+              );
+            }
+            final visible = filtered.take(20).toList();
+            return UiSectionCard(
+              child: Column(
+                children: [
+                  for (var i = 0; i < visible.length; i++) ...[
+                    if (i > 0) Divider(height: 1, color: ui.divider),
+                    SwitchListTile.adaptive(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 2,
+                      ),
+                      activeTrackColor: ui.emeraldSolid,
+                      value: visible[i].handDelivered,
+                      onChanged: _busy
+                          ? null
+                          : (v) => _toggleDelivered(visible[i], v),
+                      title: Text(
+                        visible[i].recipientName,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: ui.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        visible[i].handDelivered
+                            ? 'Đã trao tận tay'
+                            : 'Chưa trao thiệp giấy',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: visible[i].handDelivered
+                              ? ui.emeraldText
+                              : ui.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }

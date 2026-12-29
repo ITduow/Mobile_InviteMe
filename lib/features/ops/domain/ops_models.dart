@@ -308,6 +308,7 @@ final class OpsSeatingTable extends Equatable {
     required this.name,
     required this.capacity,
     this.side,
+    this.groupLabel,
     this.row,
     this.column,
     this.shape = 'round',
@@ -325,6 +326,7 @@ final class OpsSeatingTable extends Equatable {
   final String name;
   final int capacity;
   final String? side;
+  final String? groupLabel;
   final int? row;
   final int? column;
   final String shape;
@@ -337,8 +339,18 @@ final class OpsSeatingTable extends Equatable {
   final int arrivedCount;
   final List<OpsSeatedGuest> guests;
 
+  int get freeSeats => (capacity - assignedCount).clamp(0, capacity);
+
   bool get isReady =>
       assignedCount > 0 && (arrivedCount / assignedCount) >= 0.8;
+
+  String get displaySubtitle {
+    if (isReserve) return isOpen ? 'Đã mở' : 'Đang đóng';
+    if (groupLabel != null && groupLabel!.isNotEmpty) return groupLabel!;
+    if (side == 'BRIDE') return 'Nhà gái';
+    if (side == 'GROOM') return 'Nhà trai';
+    return 'Bàn tiệc';
+  }
 
   @override
   List<Object?> get props => [
@@ -346,10 +358,18 @@ final class OpsSeatingTable extends Equatable {
         name,
         capacity,
         side,
+        groupLabel,
+        row,
+        column,
+        shape,
+        x,
+        y,
         isReserve,
         isOpen,
+        isExtraEmergency,
         assignedCount,
         arrivedCount,
+        guests,
       ];
 }
 
@@ -362,6 +382,7 @@ final class OpsSeatedGuest extends Equatable {
     required this.checkedIn,
     required this.isWalkIn,
     this.isDeclined = false,
+    this.note,
   });
 
   final String? placeId;
@@ -371,10 +392,19 @@ final class OpsSeatedGuest extends Equatable {
   final bool checkedIn;
   final bool isWalkIn;
   final bool isDeclined;
+  final String? note;
 
   @override
-  List<Object?> get props =>
-      [placeId, guestId, seatNumber, name, checkedIn, isWalkIn, isDeclined];
+  List<Object?> get props => [
+        placeId,
+        guestId,
+        seatNumber,
+        name,
+        checkedIn,
+        isWalkIn,
+        isDeclined,
+        note,
+      ];
 }
 
 final class OpsUnseatedArrived extends Equatable {
@@ -390,6 +420,375 @@ final class OpsUnseatedArrived extends Equatable {
   List<Object?> get props => [placeId, name];
 }
 
+final class OpsGuestGroup extends Equatable {
+  const OpsGuestGroup({
+    required this.id,
+    required this.recipientName,
+    this.honorific,
+    this.side,
+    this.groupKind,
+    this.note,
+    this.expectedPeople = 1,
+  });
+
+  factory OpsGuestGroup.fromJson(Map<String, dynamic> json) {
+    return OpsGuestGroup(
+      id: (json['id'] ?? '').toString(),
+      recipientName: (json['recipientName'] ?? 'Khách mời').toString(),
+      honorific: json['honorific'] as String?,
+      side: json['side'] as String?,
+      groupKind: json['group']?.toString(),
+      note: json['note'] as String?,
+      expectedPeople: (json['expectedPeople'] as num?)?.toInt() ?? 1,
+    );
+  }
+
+  final String id;
+  final String recipientName;
+  final String? honorific;
+  final String? side;
+  final String? groupKind;
+  final String? note;
+  final int expectedPeople;
+
+  String get displayName =>
+      honorific != null && honorific!.trim().isNotEmpty
+          ? '${honorific!.trim()} $recipientName'
+          : recipientName;
+
+  @override
+  List<Object?> get props => [id, recipientName, honorific, side, note];
+}
+
+final class OpsSeatingPlaceItem extends Equatable {
+  const OpsSeatingPlaceItem({
+    required this.placeId,
+    required this.guestId,
+    required this.groupName,
+    required this.personName,
+    required this.position,
+    required this.rsvpStatus,
+    required this.isCheckedIn,
+    required this.isDeclined,
+    this.tableId,
+    this.seatNumber,
+    this.note,
+    this.isWalkIn = false,
+    this.isCompanion = false,
+  });
+
+  final String placeId;
+  final String guestId;
+  final String groupName;
+  final String personName;
+  final int position;
+  final String rsvpStatus; // ATTENDING, MAYBE, DECLINED, PENDING
+  final bool isCheckedIn;
+  final bool isDeclined;
+  final String? tableId;
+  final int? seatNumber;
+  final String? note;
+  final bool isWalkIn;
+  final bool isCompanion;
+
+  bool get isSeated => tableId != null && tableId!.isNotEmpty && seatNumber != null;
+  bool get isExtra => isWalkIn || isCompanion;
+  String get seatCode => seatNumber != null ? 'G$seatNumber' : '';
+
+  @override
+  List<Object?> get props => [
+        placeId,
+        guestId,
+        groupName,
+        personName,
+        position,
+        rsvpStatus,
+        isCheckedIn,
+        isDeclined,
+        tableId,
+        seatNumber,
+        note,
+        isWalkIn,
+        isCompanion,
+      ];
+}
+
+final class OpsGuestGroupSummary extends Equatable {
+  const OpsGuestGroupSummary({
+    required this.guestId,
+    required this.groupName,
+    required this.arrivedCount,
+    required this.totalCount,
+    required this.memberNames,
+    this.isWalkInGroup = false,
+  });
+
+  final String guestId;
+  final String groupName;
+  final int arrivedCount;
+  final int totalCount;
+  final List<String> memberNames;
+  final bool isWalkInGroup;
+
+  @override
+  List<Object?> get props =>
+      [guestId, groupName, arrivedCount, totalCount, isWalkInGroup];
+}
+
+final class OpsWalkInResult extends Equatable {
+  const OpsWalkInResult({
+    required this.guestId,
+    required this.recipientName,
+    required this.newGuest,
+    required this.overCapacity,
+    required this.placeIds,
+  });
+
+  factory OpsWalkInResult.fromJson(Map<String, dynamic> json) {
+    final rawPlaces =
+        json['places'] is List ? json['places'] as List : const <dynamic>[];
+    final placeIds = rawPlaces
+        .whereType<Map<String, dynamic>>()
+        .map((p) => (p['placeId'] ?? p['id'] ?? '').toString())
+        .where((id) => id.isNotEmpty)
+        .toList();
+    return OpsWalkInResult(
+      guestId: (json['guestId'] ?? '').toString(),
+      recipientName: (json['recipientName'] ?? 'Khách vãng lai').toString(),
+      newGuest: json['newGuest'] == true,
+      overCapacity: json['overCapacity'] == true,
+      placeIds: placeIds,
+    );
+  }
+
+  final String guestId;
+  final String recipientName;
+  final bool newGuest;
+  final bool overCapacity;
+  final List<String> placeIds;
+
+  @override
+  List<Object?> get props =>
+      [guestId, recipientName, newGuest, overCapacity, placeIds];
+}
+
+enum OpsCapacityLevel { normal, warning, reserveOnly, full }
+
+final class OpsCanvasPoint extends Equatable {
+  const OpsCanvasPoint({
+    required this.x,
+    required this.y,
+    this.width,
+    this.height,
+  });
+
+  factory OpsCanvasPoint.fromJson(Map<String, dynamic> json) {
+    return OpsCanvasPoint(
+      x: (json['x'] as num?)?.toDouble() ?? 0,
+      y: (json['y'] as num?)?.toDouble() ?? 0,
+      width: (json['width'] as num?)?.toDouble(),
+      height: (json['height'] as num?)?.toDouble(),
+    );
+  }
+
+  final double x;
+  final double y;
+  final double? width;
+  final double? height;
+
+  OpsCanvasPoint copyWith({
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+  }) {
+    return OpsCanvasPoint(
+      x: x ?? this.x,
+      y: y ?? this.y,
+      width: width ?? this.width,
+      height: height ?? this.height,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'x': x,
+        'y': y,
+        if (width != null && height != null) ...{
+          'width': width,
+          'height': height,
+        },
+      };
+
+  @override
+  List<Object?> get props => [x, y, width, height];
+}
+
+final class OpsCanvasObject extends Equatable {
+  const OpsCanvasObject({
+    required this.id,
+    required this.type,
+    required this.x,
+    required this.y,
+    this.width,
+    this.height,
+  });
+
+  factory OpsCanvasObject.fromJson(Map<String, dynamic> json) {
+    return OpsCanvasObject(
+      id: (json['id'] ?? '').toString(),
+      type: (json['type'] ?? 'entrance').toString(),
+      x: (json['x'] as num?)?.toDouble() ?? 0,
+      y: (json['y'] as num?)?.toDouble() ?? 0,
+      width: (json['width'] as num?)?.toDouble(),
+      height: (json['height'] as num?)?.toDouble(),
+    );
+  }
+
+  final String id;
+  final String type; // danceFloor | giftTable | entrance | aisle | stage
+  final double x;
+  final double y;
+  final double? width;
+  final double? height;
+
+  OpsCanvasObject copyWith({
+    double? x,
+    double? y,
+    double? width,
+    double? height,
+  }) {
+    return OpsCanvasObject(
+      id: id,
+      type: type,
+      x: x ?? this.x,
+      y: y ?? this.y,
+      width: width ?? this.width,
+      height: height ?? this.height,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type,
+        'x': x,
+        'y': y,
+        if (width != null && height != null) ...{
+          'width': width,
+          'height': height,
+        },
+      };
+
+  @override
+  List<Object?> get props => [id, type, x, y, width, height];
+}
+
+final class OpsArrangePreview extends Equatable {
+  const OpsArrangePreview({
+    required this.sourceVersion,
+    required this.sourceFingerprint,
+    required this.algorithmVersion,
+    required this.newlyAssignedCount,
+    required this.preservedCount,
+    required this.unassignedCount,
+    required this.releasedCount,
+    this.warnings = const [],
+  });
+
+  factory OpsArrangePreview.fromJson(Map<String, dynamic> json) {
+    final rawUnassigned = json['unassigned'] is List
+        ? json['unassigned'] as List
+        : const <dynamic>[];
+    final rawReleased = json['releasedAssignments'] is List
+        ? json['releasedAssignments'] as List
+        : const <dynamic>[];
+    final rawWarnings = json['warnings'] is List
+        ? json['warnings'] as List
+        : const <dynamic>[];
+    return OpsArrangePreview(
+      sourceVersion: (json['sourceVersion'] as num?)?.toInt() ?? 0,
+      sourceFingerprint: (json['sourceFingerprint'] ?? '').toString(),
+      algorithmVersion: (json['algorithmVersion'] ?? '').toString(),
+      newlyAssignedCount: (json['newlyAssignedCount'] as num?)?.toInt() ?? 0,
+      preservedCount: (json['preservedCount'] as num?)?.toInt() ?? 0,
+      unassignedCount: rawUnassigned.length,
+      releasedCount: rawReleased.length,
+      warnings: rawWarnings.map((e) => e.toString()).toList(),
+    );
+  }
+
+  final int sourceVersion;
+  final String sourceFingerprint;
+  final String algorithmVersion;
+  final int newlyAssignedCount;
+  final int preservedCount;
+  final int unassignedCount;
+  final int releasedCount;
+  final List<String> warnings;
+
+  @override
+  List<Object?> get props => [
+        sourceVersion,
+        sourceFingerprint,
+        algorithmVersion,
+        newlyAssignedCount,
+        preservedCount,
+        unassignedCount,
+        releasedCount,
+      ];
+}
+
+final class OpsGeneratePreview extends Equatable {
+  const OpsGeneratePreview({
+    required this.sourceVersion,
+    required this.sourceFingerprint,
+    required this.algorithmVersion,
+    required this.guestsCount,
+    required this.placesCount,
+    required this.tablesCount,
+    required this.emptySeats,
+    this.warnings = const [],
+  });
+
+  factory OpsGeneratePreview.fromJson(Map<String, dynamic> json) {
+    final summary = json['summary'] is Map<String, dynamic>
+        ? json['summary'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final rawWarnings = json['warnings'] is List
+        ? json['warnings'] as List
+        : const <dynamic>[];
+    return OpsGeneratePreview(
+      sourceVersion: (json['sourceVersion'] as num?)?.toInt() ?? 0,
+      sourceFingerprint: (json['sourceFingerprint'] ?? '').toString(),
+      algorithmVersion: (json['algorithmVersion'] ?? '').toString(),
+      guestsCount: (summary['guests'] as num?)?.toInt() ?? 0,
+      placesCount: (summary['places'] as num?)?.toInt() ?? 0,
+      tablesCount: (summary['tables'] as num?)?.toInt() ?? 0,
+      emptySeats: (summary['emptySeats'] as num?)?.toInt() ?? 0,
+      warnings: rawWarnings.map((e) => e.toString()).toList(),
+    );
+  }
+
+  final int sourceVersion;
+  final String sourceFingerprint;
+  final String algorithmVersion;
+  final int guestsCount;
+  final int placesCount;
+  final int tablesCount;
+  final int emptySeats;
+  final List<String> warnings;
+
+  @override
+  List<Object?> get props => [
+        sourceVersion,
+        sourceFingerprint,
+        algorithmVersion,
+        guestsCount,
+        placesCount,
+        tablesCount,
+        emptySeats,
+      ];
+}
+
 final class OpsSeatingPlan extends Equatable {
   const OpsSeatingPlan({
     required this.version,
@@ -398,14 +797,21 @@ final class OpsSeatingPlan extends Equatable {
     required this.totalArrived,
     required this.arrivedUnseatedCount,
     this.unseatedArrived = const [],
+    this.guests = const [],
+    this.places = const [],
     this.brideTablesPerRow = 2,
     this.groomTablesPerRow = 2,
+    this.canvasStage,
+    this.canvasObjects = const [],
+    this.receptionMode,
   });
 
   factory OpsSeatingPlan.fromJson(Map<String, dynamic> json) {
     final version = (json['version'] as num?)?.toInt() ?? 0;
     final rawTables =
         json['tables'] is List ? json['tables'] as List : const <dynamic>[];
+    final rawGuests =
+        json['guests'] is List ? json['guests'] as List : const <dynamic>[];
     final rawPlaces =
         json['places'] is List ? json['places'] as List : const <dynamic>[];
     final rawAssignments = json['assignments'] is List
@@ -421,11 +827,18 @@ final class OpsSeatingPlan extends Equatable {
         ? canvasLayout['tables'] as Map<String, dynamic>
         : const <String, dynamic>{};
 
+    final guestGroups = rawGuests
+        .whereType<Map<String, dynamic>>()
+        .map(OpsGuestGroup.fromJson)
+        .toList();
+    final guestById = {for (final g in guestGroups) g.id: g};
+
     final placeById = <String, Map<String, dynamic>>{};
     for (final p in rawPlaces.whereType<Map<String, dynamic>>()) {
       placeById[(p['id'] ?? '').toString()] = p;
     }
 
+    final assignmentByPlaceId = <String, ({String tableId, int seatNumber})>{};
     final assignedPlaceIds = <String>{};
     final seatedByTable = <String, List<OpsSeatedGuest>>{};
     for (final a in rawAssignments.whereType<Map<String, dynamic>>()) {
@@ -433,28 +846,92 @@ final class OpsSeatingPlan extends Equatable {
       final tableId = (a['tableId'] ?? '').toString();
       final seatNum = (a['seatNumber'] as num?)?.toInt() ?? 0;
       assignedPlaceIds.add(placeId);
+      assignmentByPlaceId[placeId] = (tableId: tableId, seatNumber: seatNum);
       final place = placeById[placeId];
       final person = place?['person'] is Map<String, dynamic>
           ? place!['person'] as Map<String, dynamic>
           : null;
-      final name = (person?['fullName'] ?? 'Suất chưa có tên').toString();
+      final guestId = place?['guestId']?.toString();
+      final group = guestId != null ? guestById[guestId] : null;
+      final name = (person?['fullName'] ??
+              group?.displayName ??
+              'Suất chưa có tên')
+          .toString();
       final checkedIn = place?['isCheckedIn'] == true;
       final declined = place?['isDeclined'] == true ||
           person?['attendanceStatus'] == 'DECLINED';
+      final note = (person?['dietaryNote'] ??
+              person?['note'] ??
+              group?.note) as String?;
       seatedByTable.putIfAbsent(tableId, () => []).add(
             OpsSeatedGuest(
               placeId: placeId.isNotEmpty ? placeId : null,
-              guestId: place?['guestId']?.toString(),
+              guestId: guestId,
               seatNumber: seatNum,
               name: name,
               checkedIn: checkedIn,
               isWalkIn: false,
               isDeclined: declined,
+              note: note != null && note.trim().isNotEmpty ? note.trim() : null,
             ),
           );
     }
 
+    final placeItems = <OpsSeatingPlaceItem>[];
+    for (final p in rawPlaces.whereType<Map<String, dynamic>>()) {
+      final placeId = (p['id'] ?? '').toString();
+      final guestId = (p['guestId'] ?? '').toString();
+      final position = (p['position'] as num?)?.toInt() ?? 1;
+      final group = guestById[guestId];
+      final person = p['person'] is Map<String, dynamic>
+          ? p['person'] as Map<String, dynamic>
+          : null;
+      final rawStatus = (person?['attendanceStatus'] ??
+              (p['isDeclined'] == true ? 'DECLINED' : 'PENDING'))
+          .toString()
+          .toUpperCase();
+      final isDeclined = p['isDeclined'] == true || rawStatus == 'DECLINED';
+      final isCheckedIn = p['isCheckedIn'] == true;
+      final assignment = assignmentByPlaceId[placeId];
+      final rawName = (person?['fullName'] ?? '').toString().trim();
+      final groupName = group?.displayName ?? 'Nhóm khách mời';
+      final personName = rawName.isNotEmpty
+          ? rawName
+          : (position == 1 && group != null
+              ? group.displayName
+              : '$groupName · Suất #$position');
+      final rawNote =
+          (person?['dietaryNote'] ?? person?['note'] ?? group?.note) as String?;
+      final isWalkIn = group?.groupKind == 'WALK_IN' ||
+          person?['source'] == 'WALK_IN' ||
+          p['isWalkIn'] == true;
+      final isCompanion = !isWalkIn &&
+          group != null &&
+          position > group.expectedPeople;
+
+      placeItems.add(
+        OpsSeatingPlaceItem(
+          placeId: placeId,
+          guestId: guestId,
+          groupName: groupName,
+          personName: personName,
+          position: position,
+          rsvpStatus: rawStatus,
+          isCheckedIn: isCheckedIn,
+          isDeclined: isDeclined,
+          tableId: assignment?.tableId,
+          seatNumber: assignment?.seatNumber,
+          note: rawNote != null && rawNote.trim().isNotEmpty
+              ? rawNote.trim()
+              : null,
+          isWalkIn: isWalkIn,
+          isCompanion: isCompanion,
+        ),
+      );
+    }
+
     for (final w in rawArrivals.whereType<Map<String, dynamic>>()) {
+      final arrivalId = (w['arrivalId'] ?? '').toString();
       final tableId = (w['tableId'] ?? '').toString();
       final seatNum = (w['seatNumber'] as num?)?.toInt() ?? 0;
       final name = (w['guestName'] ?? 'Khách vãng lai').toString();
@@ -466,6 +943,21 @@ final class OpsSeatingPlan extends Equatable {
               isWalkIn: true,
             ),
           );
+      placeItems.add(
+        OpsSeatingPlaceItem(
+          placeId: 'arrival_${arrivalId}_$seatNum',
+          guestId: 'walkin_group',
+          groupName: 'Khách vãng lai',
+          personName: name,
+          position: seatNum,
+          rsvpStatus: 'ATTENDING',
+          isCheckedIn: true,
+          isDeclined: false,
+          tableId: tableId,
+          seatNumber: seatNum,
+          isWalkIn: true,
+        ),
+      );
     }
 
     var totalAssigned = 0;
@@ -485,6 +977,11 @@ final class OpsSeatingPlan extends Equatable {
         name: (t['name'] ?? '').toString(),
         capacity: (t['capacity'] as num?)?.toInt() ?? 10,
         side: t['side'] as String?,
+        groupLabel: _friendlyGroupLabel(
+          t['group']?.toString(),
+          t['side'] as String?,
+          t['isReserve'] == true,
+        ),
         row: (t['row'] as num?)?.toInt(),
         column: (t['column'] as num?)?.toInt(),
         shape: (pos['shape'] ?? t['shape'] ?? 'round').toString(),
@@ -512,6 +1009,20 @@ final class OpsSeatingPlan extends Equatable {
       );
     }).toList();
 
+    final rawStage = canvasLayout['stage'];
+    final canvasStage = rawStage is Map<String, dynamic>
+        ? OpsCanvasPoint.fromJson(rawStage)
+        : null;
+    final rawObjects = canvasLayout['objects'] is List
+        ? canvasLayout['objects'] as List
+        : const <dynamic>[];
+    final canvasObjects = rawObjects
+        .whereType<Map<String, dynamic>>()
+        .map(OpsCanvasObject.fromJson)
+        .where((o) => o.id.isNotEmpty)
+        .toList();
+    final receptionMode = canvasLayout['receptionMode'] as String?;
+
     return OpsSeatingPlan(
       version: version,
       tables: tables,
@@ -519,11 +1030,41 @@ final class OpsSeatingPlan extends Equatable {
       totalArrived: totalArrived,
       arrivedUnseatedCount: unseated.length,
       unseatedArrived: unseated,
+      guests: guestGroups,
+      places: placeItems,
       brideTablesPerRow:
           (json['brideTablesPerRow'] as num?)?.toInt().clamp(1, 4) ?? 2,
       groomTablesPerRow:
           (json['groomTablesPerRow'] as num?)?.toInt().clamp(1, 4) ?? 2,
+      canvasStage: canvasStage,
+      canvasObjects: canvasObjects,
+      receptionMode: receptionMode,
     );
+  }
+
+  static String _friendlyGroupLabel(
+    String? groupKind,
+    String? side,
+    bool isReserve,
+  ) {
+    if (isReserve) return 'Bàn dự phòng';
+    return switch (groupKind?.toUpperCase()) {
+      'FAMILY' => side == 'BRIDE'
+          ? 'Gia đình nhà gái'
+          : side == 'GROOM'
+              ? 'Gia đình nhà trai'
+              : 'Gia đình',
+      'VIP' => 'Khách VIP',
+      'FRIEND' || 'FRIENDS' => 'Bạn bè',
+      'COLLEAGUE' || 'COLLEAGUES' => 'Đồng nghiệp',
+      'NEIGHBOR' || 'NEIGHBORS' => 'Hàng xóm',
+      'PARENTS_GUEST' => 'Khách ba mẹ',
+      _ => side == 'BRIDE'
+          ? 'Nhà gái'
+          : side == 'GROOM'
+              ? 'Nhà trai'
+              : 'Khách mời',
+    };
   }
 
   final int version;
@@ -532,8 +1073,112 @@ final class OpsSeatingPlan extends Equatable {
   final int totalArrived;
   final int arrivedUnseatedCount;
   final List<OpsUnseatedArrived> unseatedArrived;
+  final List<OpsGuestGroup> guests;
+  final List<OpsSeatingPlaceItem> places;
   final int brideTablesPerRow;
   final int groomTablesPerRow;
+  final OpsCanvasPoint? canvasStage;
+  final List<OpsCanvasObject> canvasObjects;
+  final String? receptionMode;
+
+  int get arrivedCount => places.isNotEmpty
+      ? places.where((p) => p.isCheckedIn).length
+      : totalArrived;
+
+  int get seatedPendingCount => places.isNotEmpty
+      ? places.where((p) => p.isSeated && !p.isCheckedIn).length
+      : (totalAssigned - totalArrived).clamp(0, totalAssigned);
+
+  int get unseatedCount => places.isNotEmpty
+      ? places.where((p) => !p.isSeated).length
+      : arrivedUnseatedCount;
+
+  int get mainFreeSeats => tables
+      .where((t) => !t.isReserve)
+      .fold<int>(0, (sum, t) => sum + t.freeSeats);
+
+  int get reserveFreeSeats => tables
+      .where((t) => t.isReserve)
+      .fold<int>(0, (sum, t) => sum + t.freeSeats);
+
+  OpsCapacityLevel get capacityLevel {
+    if (mainFreeSeats == 0 && reserveFreeSeats == 0) {
+      return OpsCapacityLevel.full;
+    }
+    if (mainFreeSeats == 0 && reserveFreeSeats > 0) {
+      return OpsCapacityLevel.reserveOnly;
+    }
+    if (mainFreeSeats >= 1 && mainFreeSeats <= 5) {
+      return OpsCapacityLevel.warning;
+    }
+    return OpsCapacityLevel.normal;
+  }
+
+  String get capacitySummaryText => switch (capacityLevel) {
+        OpsCapacityLevel.full => 'Đã kín toàn bộ chỗ ngồi',
+        OpsCapacityLevel.reserveOnly =>
+          'Hết bàn chính · Còn $reserveFreeSeats chỗ dự phòng',
+        OpsCapacityLevel.warning =>
+          'Bàn chính sắp đầy ($mainFreeSeats) · $reserveFreeSeats dự phòng',
+        OpsCapacityLevel.normal =>
+          'Còn trống: $mainFreeSeats chính · $reserveFreeSeats dự phòng',
+      };
+
+  OpsSeatingTable? tableById(String? id) {
+    if (id == null || id.isEmpty) return null;
+    for (final t in tables) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  List<int> emptySeatNumbers(OpsSeatingTable table) {
+    final taken = table.guests.map((g) => g.seatNumber).toSet();
+    return [
+      for (var i = 1; i <= table.capacity; i++)
+        if (!taken.contains(i)) i,
+    ];
+  }
+
+  /// Suggests main tables that already hold other members of the same group
+  /// and still have at least 1 free seat (matching prototype "Gợi ý · Cùng nhóm gia đình").
+  List<OpsSeatingTable> suggestedTablesForGroup(
+    String guestId, {
+    String? excludeTableId,
+  }) {
+    final sameGroupTableIds = places
+        .where((p) => p.guestId == guestId && p.tableId != null)
+        .map((p) => p.tableId!)
+        .toSet();
+    return tables
+        .where(
+          (t) =>
+              !t.isReserve &&
+              sameGroupTableIds.contains(t.id) &&
+              t.freeSeats > 0 &&
+              t.id != excludeTableId,
+        )
+        .toList();
+  }
+
+  List<OpsGuestGroupSummary> groupSummaries() {
+    final grouped = <String, List<OpsSeatingPlaceItem>>{};
+    for (final p in places) {
+      grouped.putIfAbsent(p.guestId, () => []).add(p);
+    }
+    return grouped.entries.map((entry) {
+      final list = entry.value;
+      final arrived = list.where((p) => p.isCheckedIn).length;
+      return OpsGuestGroupSummary(
+        guestId: entry.key,
+        groupName: list.first.groupName,
+        arrivedCount: arrived,
+        totalCount: list.length,
+        memberNames: list.map((p) => p.personName).toList(),
+        isWalkInGroup: list.every((p) => p.isWalkIn),
+      );
+    }).toList();
+  }
 
   @override
   List<Object?> get props => [
@@ -543,6 +1188,8 @@ final class OpsSeatingPlan extends Equatable {
         totalArrived,
         arrivedUnseatedCount,
         unseatedArrived,
+        guests,
+        places,
         brideTablesPerRow,
         groomTablesPerRow,
       ];

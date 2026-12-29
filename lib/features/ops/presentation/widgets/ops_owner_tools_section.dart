@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_failure.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
+import '../../../../shared/ui/app_ui_components.dart';
+import '../../../../shared/ui/app_ui_tokens.dart';
 import '../../../weddings/domain/wedding_models.dart';
 import '../../../weddings/presentation/providers/wedding_providers.dart';
 import '../../domain/ops_models.dart';
 import '../providers/ops_providers.dart';
+
+enum OpsOwnerToolsMode { all, overviewOnly, rsvpOnly, coHostsOnly }
 
 class OpsOwnerToolsSection extends ConsumerStatefulWidget {
   const OpsOwnerToolsSection({
@@ -16,11 +18,13 @@ class OpsOwnerToolsSection extends ConsumerStatefulWidget {
     required this.weddingId,
     required this.reception,
     required this.access,
+    this.mode = OpsOwnerToolsMode.all,
   });
 
   final String weddingId;
   final ReceptionSummary? reception;
   final WeddingAccess access;
+  final OpsOwnerToolsMode mode;
 
   @override
   ConsumerState<OpsOwnerToolsSection> createState() =>
@@ -63,31 +67,48 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
     if (rec == null) return;
     setState(() => _busy = true);
     try {
-      final preview = await ref.read(opsRepositoryProvider).getFinalizationPreview(
-            weddingId: widget.weddingId,
-            receptionId: rec.id,
-          );
+      final preview =
+          await ref.read(opsRepositoryProvider).getFinalizationPreview(
+                weddingId: widget.weddingId,
+                receptionId: rec.id,
+              );
       if (!mounted) return;
-      final ok = await showDialog<bool>(
+      final ok = await showModalBottomSheet<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('Kết thúc tiệc · ${preview.name}'),
-          content: Text(
-            'Sau khi kết thúc, dữ liệu buổi tiệc sẽ chuyển sang chế độ chỉ xem & đối soát.\n'
-            '• Yêu cầu RSVP đang chờ: ${preview.pendingRsvpChangeRequests}\n'
-            '• Khách vãng lai chờ xếp chỗ: ${preview.pendingArrivalRecords}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Hủy'),
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) {
+          final ui = ctx.ui;
+          return UiBottomSheetShell(
+            title: 'Chốt sổ tiệc · ${preview.name}',
+            subtitle:
+                'Sau khi chốt sổ, dữ liệu buổi tiệc chuyển sang chế độ đối soát chỉ xem.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                UiStatGrid(
+                  stats: [
+                    (
+                      value: '${preview.pendingRsvpChangeRequests}',
+                      label: 'RSVP chờ duyệt',
+                      valueColor: ui.amberSolid,
+                    ),
+                    (
+                      value: '${preview.pendingArrivalRecords}',
+                      label: 'Vãng lai chờ bàn',
+                      valueColor: ui.amberSolid,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                UiPrimaryButton(
+                  label: 'Xác nhận kết thúc & chốt sổ',
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                ),
+              ],
             ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Xác nhận kết thúc'),
-            ),
-          ],
-        ),
+          );
+        },
       );
       if (ok != true) return;
       await ref.read(opsRepositoryProvider).finalizeReception(
@@ -126,14 +147,17 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
       (WeddingPermissions.guestView, 'Xem khách mời'),
     ];
 
-    final ok = await showDialog<bool>(
+    final ok = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialog) => AlertDialog(
-          title: const Text('Mời Đồng tổ chức (Co-host)'),
-          content: SingleChildScrollView(
+        builder: (context, setSheet) {
+          final ui = context.ui;
+          return UiBottomSheetShell(
+            title: 'Mời Đồng tổ chức (Co-host)',
+            subtitle: 'Chọn quyền phụ trách cụ thể cho từng thành viên hỗ trợ.',
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextField(
@@ -141,40 +165,50 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
                     labelText: 'Email đồng tổ chức',
+                    hintText: 'cohost@example.com',
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                ...assignable.map(
-                  (entry) => CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: selectedPerms.contains(entry.$1),
-                    title: Text(entry.$2),
-                    onChanged: (v) {
-                      setDialog(() {
-                        if (v == true) {
-                          selectedPerms.add(entry.$1);
-                        } else {
-                          selectedPerms.remove(entry.$1);
-                        }
-                      });
-                    },
+                const SizedBox(height: 12),
+                UiSectionCard(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < assignable.length; i++) ...[
+                        if (i > 0) Divider(height: 1, color: ui.divider),
+                        CheckboxListTile(
+                          dense: true,
+                          activeColor: ui.ctaBg,
+                          checkColor: ui.ctaFg,
+                          value: selectedPerms.contains(assignable[i].$1),
+                          title: Text(
+                            assignable[i].$2,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: ui.textPrimary,
+                            ),
+                          ),
+                          onChanged: (v) {
+                            setSheet(() {
+                              if (v == true) {
+                                selectedPerms.add(assignable[i].$1);
+                              } else {
+                                selectedPerms.remove(assignable[i].$1);
+                              }
+                            });
+                          },
+                        ),
+                      ],
+                    ],
                   ),
+                ),
+                const SizedBox(height: 16),
+                UiPrimaryButton(
+                  label: 'Gửi lời mời',
+                  onPressed: () => Navigator.of(ctx).pop(true),
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Gửi lời mời'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
     final email = emailCtrl.text.trim();
@@ -219,8 +253,17 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
 
   @override
   Widget build(BuildContext context) {
-    final canApproveRsvp = widget.access.isOwner ||
-        widget.access.isWeddingWide(WeddingPermissions.guestEdit);
+    final ui = context.ui;
+    final showRsvp = widget.mode == OpsOwnerToolsMode.all ||
+        widget.mode == OpsOwnerToolsMode.rsvpOnly;
+    final showOverview = widget.mode == OpsOwnerToolsMode.all ||
+        widget.mode == OpsOwnerToolsMode.overviewOnly;
+    final showCoHosts = widget.mode == OpsOwnerToolsMode.all ||
+        widget.mode == OpsOwnerToolsMode.coHostsOnly;
+
+    final canApproveRsvp = showRsvp &&
+        (widget.access.isOwner ||
+            widget.access.isWeddingWide(WeddingPermissions.guestEdit));
     final requestsAsync = canApproveRsvp
         ? ref.watch(
             opsRsvpRequestsProvider(
@@ -228,14 +271,16 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
             ),
           )
         : null;
-    final summaryAsync = widget.access.isOwner && widget.reception != null
+    final summaryAsync = showOverview &&
+            widget.access.isOwner &&
+            widget.reception != null
         ? ref.watch(
             opsPostReceptionSummaryProvider(
               (weddingId: widget.weddingId, receptionId: widget.reception!.id),
             ),
           )
         : null;
-    final coHostsAsync = widget.access.isOwner
+    final coHostsAsync = showCoHosts && widget.access.isOwner
         ? ref.watch(opsCoHostsProvider(widget.weddingId))
         : null;
 
@@ -246,74 +291,106 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
           requestsAsync.when(
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
-            data: (reqs) => Card(
-              margin: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Yêu cầu RSVP / Thêm người chờ duyệt (${reqs.length})',
-                      style: context.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    if (reqs.isEmpty)
-                      Text(
-                        'Không có yêu cầu nào đang chờ duyệt.',
-                        style: context.textTheme.bodySmall,
-                      )
-                    else
-                      ...reqs.map(
-                        (r) => Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.xs),
-                          child: Container(
-                            padding: const EdgeInsets.all(AppSpacing.sm),
-                            decoration: BoxDecoration(
-                              color: AppColors.brideSoft,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${r.recipientName} · ${r.partySize} người (${r.reason})',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+            data: (reqs) => Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  UiSectionHeading(
+                    'Yêu cầu RSVP thêm người chờ duyệt (${reqs.length})',
+                  ),
+                  const SizedBox(height: 8),
+                  UiSectionCard(
+                    child: reqs.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Center(
+                              child: Text(
+                                'Không có yêu cầu nào đang chờ duyệt.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: ui.textMuted,
                                 ),
-                                if (r.extraNames.isNotEmpty)
-                                  Text(
-                                    'Thành viên: ${r.extraNames.join(", ")}',
-                                    style: context.textTheme.bodySmall,
+                              ),
+                            ),
+                          )
+                        : Column(
+                            children: [
+                              for (var i = 0; i < reqs.length; i++) ...[
+                                if (i > 0)
+                                  Divider(height: 1, color: ui.divider),
+                                Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              reqs[i].recipientName,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                                color: ui.textPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                          UiStatusPill(
+                                            text: '${reqs[i].partySize} người',
+                                            background: ui.amberBg,
+                                            foreground: ui.amberText,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        reqs[i].extraNames.isNotEmpty
+                                            ? 'Thành viên thêm: ${reqs[i].extraNames.join(", ")}'
+                                            : reqs[i].reason,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: ui.textMuted,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () => _resolveRsvp(
+                                                        reqs[i],
+                                                        false,
+                                                      ),
+                                              child: const Text('Từ chối'),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: UiPrimaryButton(
+                                              label: 'Duyệt',
+                                              compact: true,
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () => _resolveRsvp(
+                                                        reqs[i],
+                                                        true,
+                                                      ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
-                                const SizedBox(height: 6),
-                                Row(
-                                  children: [
-                                    FilledButton.tonal(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _resolveRsvp(r, true),
-                                      child: const Text('Duyệt'),
-                                    ),
-                                    const SizedBox(width: AppSpacing.xs),
-                                    OutlinedButton(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _resolveRsvp(r, false),
-                                      child: const Text('Từ chối'),
-                                    ),
-                                  ],
                                 ),
                               ],
-                            ),
+                            ],
                           ),
-                        ),
-                      ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -321,56 +398,85 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
           summaryAsync.when(
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
-            data: (s) => Card(
-              margin: const EdgeInsets.only(bottom: AppSpacing.md),
-              color: AppColors.reserveSoft,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Đối soát bàn nhà hàng · ${s.receptionName}',
-                      style: context.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+            data: (s) => Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const UiSectionHeading('Đối soát bàn tiệc & Chốt sổ'),
+                  const SizedBox(height: 8),
+                  UiStatGrid(
+                    stats: [
+                      (
+                        value: '${s.actualEnteredTotal}',
+                        label: 'Thực đến',
+                        valueColor: ui.emeraldSolid,
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Khách: Đã vào ${s.actualEnteredTotal} / Xác nhận ${s.rsvpConfirmedPlaces} / Mời ${s.invitedPlaces}',
-                      style: context.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Bàn chính: ${s.configuredTables - s.reserveTables} · '
-                      'Dự phòng đã mở: ${s.openCommittedReserveTables}/${s.committedReserveTables} · '
-                      'Phát sinh ngoài dự phòng: ${s.extraEmergencyReserveTables}',
-                      style: context.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      (
+                        value: '${s.rsvpConfirmedPlaces}',
+                        label: 'Xác nhận RSVP',
+                        valueColor: ui.blueText,
                       ),
-                    ),
-                    if (s.emergencyReasons.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      ...s.emergencyReasons.map(
-                        (reason) => Text(
-                          '• $reason',
-                          style: context.textTheme.bodySmall?.copyWith(
-                            color: AppColors.warning,
-                          ),
+                      (
+                        value: '${s.openReserveTables}/${s.reserveTables}',
+                        label: 'DP đã mở',
+                        valueColor: ui.amberSolid,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  UiSectionCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _SummaryLine(
+                          label: 'Tổng suất mời',
+                          value: '${s.invitedPlaces} khách',
                         ),
-                      ),
-                    ],
-                    if (widget.reception != null &&
-                        !widget.reception!.isFinalized) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _promptFinalizeReception,
-                        icon: const Icon(Icons.flag_rounded),
-                        label: const Text('Kết thúc tiệc & chốt đối soát'),
-                      ),
-                    ],
-                  ],
-                ),
+                        const SizedBox(height: 6),
+                        _SummaryLine(
+                          label: 'Bàn chính cấu hình',
+                          value: '${s.configuredTables} bàn',
+                        ),
+                        const SizedBox(height: 6),
+                        _SummaryLine(
+                          label: 'Dự phòng đặt trước đã mở',
+                          value: '${s.openReserveTables}/${s.reserveTables} bàn',
+                        ),
+                        if (s.extraEmergencyReserveTables > 0) ...[
+                          const SizedBox(height: 6),
+                          _SummaryLine(
+                            label: 'Bàn phát sinh khẩn cấp',
+                            value: '${s.extraEmergencyReserveTables} bàn',
+                            highlight: ui.amberText,
+                          ),
+                          for (final reason in s.emergencyReasons)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                '• $reason',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: ui.amberText,
+                                ),
+                              ),
+                            ),
+                        ],
+                        if (widget.reception != null &&
+                            !widget.reception!.isFinalized) ...[
+                          const SizedBox(height: 14),
+                          UiPrimaryButton(
+                            label: 'Xem trước & Chốt sổ tiệc',
+                            icon: Icons.flag_outlined,
+                            onPressed:
+                                _busy ? null : _promptFinalizeReception,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -378,63 +484,130 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
           coHostsAsync.when(
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
-            data: (members) => Card(
-              margin: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Đồng tổ chức (${members.length})',
-                            style: context.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
+            data: (members) => Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  UiSectionHeading('Đội ngũ Đồng tổ chức (${members.length})'),
+                  const SizedBox(height: 8),
+                  UiSectionCard(
+                    child: members.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Center(
+                              child: Text(
+                                'Chưa có đồng tổ chức nào.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: ui.textMuted,
+                                ),
+                              ),
                             ),
+                          )
+                        : Column(
+                            children: [
+                              for (var i = 0; i < members.length; i++) ...[
+                                if (i > 0)
+                                  Divider(height: 1, color: ui.divider),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 11,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              members[i].fullName.isNotEmpty
+                                                  ? members[i].fullName
+                                                  : members[i].email,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w500,
+                                                color: ui.textPrimary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              members[i].permissions.join(' · '),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: ui.textMuted,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Thu hồi quyền',
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _revokeCoHost(members[i]),
+                                        icon: Icon(
+                                          Icons.person_remove_outlined,
+                                          size: 18,
+                                          color: ui.redText,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                        ),
-                        FilledButton.tonalIcon(
-                          onPressed: _busy ? null : _promptInviteCoHost,
-                          icon: const Icon(Icons.person_add_alt_1_rounded,
-                              size: 16),
-                          label: const Text('Mời'),
-                        ),
-                      ],
-                    ),
-                    if (members.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          'Chưa có đồng tổ chức nào.',
-                          style: context.textTheme.bodySmall,
-                        ),
-                      )
-                    else
-                      ...members.map(
-                        (m) => ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            m.fullName,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            '${m.email} · ${m.permissions.length} quyền',
-                          ),
-                          trailing: IconButton(
-                            tooltip: 'Thu hồi quyền',
-                            icon: const Icon(Icons.person_remove_outlined),
-                            onPressed: _busy ? null : () => _revokeCoHost(m),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 10),
+                  UiDashedActionButton(
+                    icon: Icons.person_add_alt_1_outlined,
+                    label: '+ Mời Đồng tổ chức',
+                    onPressed: _busy ? null : _promptInviteCoHost,
+                  ),
+                ],
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+class _SummaryLine extends StatelessWidget {
+  const _SummaryLine({
+    required this.label,
+    required this.value,
+    this.highlight,
+  });
+
+  final String label;
+  final String value;
+  final Color? highlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 12.5, color: ui.textSecondary),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: highlight ?? ui.textPrimary,
+            fontFeatures: AppUiTokens.tabularNums,
+          ),
+        ),
       ],
     );
   }

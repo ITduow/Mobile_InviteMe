@@ -4,14 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/config/env_config.dart';
 import '../../../../core/error/app_failure.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
+import '../../../../shared/ui/app_ui_components.dart';
+import '../../../../shared/ui/app_ui_tokens.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../domain/entities/guest_models.dart';
 import '../providers/guest_providers.dart';
 import '../widgets/guest_floor_map_canvas.dart';
+import '../widgets/studio_invitation_viewer.dart';
 
 class GuestInvitationShellScreen extends ConsumerStatefulWidget {
   const GuestInvitationShellScreen({
@@ -29,57 +31,102 @@ class GuestInvitationShellScreen extends ConsumerStatefulWidget {
 class _GuestInvitationShellScreenState
     extends ConsumerState<GuestInvitationShellScreen> {
   int _tabIndex = 0;
+  _InvitationViewMode _overviewMode = _InvitationViewMode.studio;
 
   @override
   Widget build(BuildContext context) {
+    final ui = context.ui;
     final invitationAsync = ref.watch(guestInvitationProvider(widget.token));
+    final detail = invitationAsync.valueOrNull;
+    final hasStudioDesign = detail?.document?.hasRenderableContent == true;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          invitationAsync.valueOrNull?.weddingTitle ?? 'Thiệp mời đám cưới',
-        ),
-      ),
-      body: IndexedStack(
-        index: _tabIndex,
+      backgroundColor: ui.bg,
+      body: Column(
         children: [
-          _InvitationOverviewTab(token: widget.token),
-          _GuestRsvpTab(token: widget.token),
-          _GuestQrTicketTab(token: widget.token),
-          _GuestSeatingMapTab(token: widget.token),
-          _GuestGiftAndWishesTab(
-            token: widget.token,
-            detail: invitationAsync.valueOrNull,
+          UiStickyHeader(
+            kicker: detail?.receptionName ?? 'Thiệp mời đám cưới',
+            title: detail?.weddingTitle ?? 'Thiệp mời đám cưới',
+            leading: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => Navigator.of(context).maybePop(),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  Icons.chevron_left_rounded,
+                  size: 22,
+                  color: ui.textSecondary,
+                ),
+              ),
+            ),
+            bottom: _tabIndex == 0 && hasStudioDesign
+                ? UiSegmentedControl<_InvitationViewMode>(
+                    selected: _overviewMode,
+                    items: const [
+                      (
+                        value: _InvitationViewMode.studio,
+                        label: 'Thiệp thiết kế',
+                      ),
+                      (
+                        value: _InvitationViewMode.summary,
+                        label: 'Tóm tắt nhanh',
+                      ),
+                    ],
+                    onChanged: (v) => setState(() => _overviewMode = v),
+                  )
+                : null,
+          ),
+          Expanded(
+            child: IndexedStack(
+              index: _tabIndex,
+              children: [
+                _InvitationOverviewTab(
+                  token: widget.token,
+                  mode: _overviewMode,
+                  onSwitchTab: (idx) => setState(() => _tabIndex = idx),
+                ),
+                _GuestRsvpTab(token: widget.token),
+                _GuestQrTicketTab(token: widget.token, detail: detail),
+                _GuestSeatingMapTab(token: widget.token),
+                _GuestGiftAndWishesTab(token: widget.token, detail: detail),
+              ],
+            ),
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: UiMinimalNavBar(
         selectedIndex: _tabIndex,
-        onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.mail_outline_rounded),
-            selectedIcon: Icon(Icons.mail_rounded),
-            label: 'Thiệp mời',
+        onSelected: (idx) => setState(() => _tabIndex = idx),
+        items: const [
+          (
+            icon: Icons.mail_outline_rounded,
+            activeIcon: Icons.mail_rounded,
+            label: 'Thiệp',
+            badge: 0,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.how_to_reg_outlined),
-            selectedIcon: Icon(Icons.how_to_reg_rounded),
+          (
+            icon: Icons.how_to_reg_outlined,
+            activeIcon: Icons.how_to_reg_rounded,
             label: 'RSVP',
+            badge: 0,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.qr_code_2_rounded),
+          (
+            icon: Icons.qr_code_2_rounded,
+            activeIcon: Icons.qr_code_2_rounded,
             label: 'Vé QR',
+            badge: 0,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.table_restaurant_outlined),
-            selectedIcon: Icon(Icons.table_restaurant_rounded),
+          (
+            icon: Icons.table_restaurant_outlined,
+            activeIcon: Icons.table_restaurant_rounded,
             label: 'Sơ đồ',
+            badge: 0,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.card_giftcard_outlined),
-            selectedIcon: Icon(Icons.card_giftcard_rounded),
-            label: 'Lưu bút',
+          (
+            icon: Icons.card_giftcard_outlined,
+            activeIcon: Icons.card_giftcard_rounded,
+            label: 'Mừng & Chúc',
+            badge: 0,
           ),
         ],
       ),
@@ -87,18 +134,30 @@ class _GuestInvitationShellScreenState
   }
 }
 
+enum _InvitationViewMode { studio, summary }
+
 class _InvitationOverviewTab extends ConsumerWidget {
-  const _InvitationOverviewTab({required this.token});
+  const _InvitationOverviewTab({
+    required this.token,
+    required this.mode,
+    required this.onSwitchTab,
+  });
 
   final String token;
+  final _InvitationViewMode mode;
+  final ValueChanged<int> onSwitchTab;
 
   Future<void> _openMaps(GuestInvitationDetail detail) async {
-    final raw = detail.mapUrl ??
-        (detail.venueAddress ?? detail.venueName ?? '');
+    final raw =
+        detail.mapUrl ?? (detail.venueAddress ?? detail.venueName ?? '');
     if (raw.trim().isEmpty) return;
     final uri = raw.startsWith('http')
         ? Uri.tryParse(raw)
-        : Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': raw});
+        : Uri.https(
+            'www.google.com',
+            '/maps/search/',
+            {'api': '1', 'query': raw},
+          );
     if (uri != null) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -155,11 +214,18 @@ class _InvitationOverviewTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ui = context.ui;
     final detailAsync = ref.watch(guestInvitationProvider(token));
+    final webBaseUrl = ref.watch(studioWebBaseUrlProvider);
+
     return AsyncValueWidget<GuestInvitationDetail>(
       value: detailAsync,
       onRetry: () => ref.invalidate(guestInvitationProvider(token)),
       data: (detail) {
+        final hasStudioDesign = detail.document?.hasRenderableContent == true;
+        final showStudio =
+            hasStudioDesign && mode == _InvitationViewMode.studio;
+
         final parsedStart = detail.startsAt != null
             ? DateTime.tryParse(detail.startsAt!)?.toLocal()
             : null;
@@ -167,130 +233,168 @@ class _InvitationOverviewTab extends ConsumerWidget {
         final formattedStart = parsedStart != null
             ? DateFormat('HH:mm · dd/MM/yyyy').format(parsedStart)
             : detail.startsAt;
+        final hasMap = detail.mapUrl != null ||
+            detail.venueAddress != null ||
+            detail.venueName != null;
 
         return ListView(
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
           children: [
-            Card(
-              color: AppColors.brideSoft,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
+            if (showStudio) ...[
+              StudioInvitationViewer(
+                detail: detail,
+                webBaseUrl: webBaseUrl,
+                onOpenRsvp: () => onSwitchTab(1),
+                onAddToCalendar: () => _addToGoogleCalendar(detail),
+                onOpenMaps: () => _openMaps(detail),
+                onOpenGifts: () => onSwitchTab(4),
+                onOpenWishes: () => onSwitchTab(4),
+              ),
+            ] else ...[
+              UiSectionCard(
+                backgroundColor: ui.roseTintBg,
+                borderColor: ui.roseTintBorder,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
                 child: Column(
                   children: [
-                    const Icon(
-                      Icons.favorite_rounded,
-                      size: 40,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Trân trọng kính mời',
-                      style: context.textTheme.labelLarge?.copyWith(
-                        color: AppColors.primary,
-                        letterSpacing: 1.1,
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: ui.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: ui.roseTintBorder),
+                      ),
+                      child: Icon(
+                        Icons.favorite_rounded,
+                        size: 20,
+                        color: ui.roseAccent,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
+                    const SizedBox(height: 12),
+                    Text(
+                      'TRÂN TRỌNG KÍNH MỜI',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.4,
+                        color: ui.roseAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
                     Text(
                       detail.addressedName,
                       textAlign: TextAlign.center,
-                      style: context.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        color: ui.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
+                    const SizedBox(height: 10),
                     Text(
                       detail.greeting ??
                           'Sự hiện diện của bạn là niềm vinh hạnh lớn của gia đình hai bên trong ngày trọng đại.',
                       textAlign: TextAlign.center,
-                      style: context.textTheme.bodyMedium,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.5,
+                        color: ui.textSecondary,
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-            if (countdown != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Card(
-                color: AppColors.groomSoft,
-                child: Padding(
+              if (countdown != null) ...[
+                const SizedBox(height: 10),
+                Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.sm,
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ui.emeraldBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: ui.emeraldBorder),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.hourglass_top_rounded,
-                        color: AppColors.secondary,
+                        size: 16,
+                        color: ui.emeraldText,
                       ),
-                      const SizedBox(width: AppSpacing.sm),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           countdown,
-                          style: context.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.secondary,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: ui.emeraldText,
+                            fontFeatures: AppUiTokens.tabularNums,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
+              ],
+              const SizedBox(height: 16),
+              UiSectionHeading(detail.receptionName ?? 'Thông tin buổi tiệc'),
+              const SizedBox(height: 8),
+              UiSectionCard(
+                padding: const EdgeInsets.all(16),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      detail.receptionName ?? 'Thông tin buổi tiệc',
-                      style: context.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    if (formattedStart != null) ...[
+                      _InfoRow(
+                        icon: Icons.schedule_rounded,
+                        label: 'Thời gian',
+                        value: formattedStart,
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    if (formattedStart != null)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.schedule_rounded),
-                        title: const Text('Thời gian'),
-                        subtitle: Text(formattedStart),
+                      if (detail.venueName != null ||
+                          detail.venueAddress != null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Divider(height: 1, color: ui.divider),
+                        ),
+                    ],
+                    if (detail.venueName != null ||
+                        detail.venueAddress != null)
+                      _InfoRow(
+                        icon: Icons.location_on_outlined,
+                        label: detail.venueName ?? 'Địa điểm tổ chức',
+                        value: detail.venueAddress ?? '',
                       ),
-                    if (detail.venueName != null || detail.venueAddress != null)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.location_on_outlined),
-                        title: Text(detail.venueName ?? 'Địa điểm tổ chức'),
-                        subtitle: detail.venueAddress != null
-                            ? Text(detail.venueAddress!)
-                            : null,
-                      ),
-                    if (detail.mapUrl != null ||
-                        detail.venueAddress != null ||
-                        detail.venueName != null ||
-                        parsedStart != null) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.xs,
+                    if (hasMap || parsedStart != null) ...[
+                      const SizedBox(height: 16),
+                      Row(
                         children: [
-                          if (detail.mapUrl != null ||
-                              detail.venueAddress != null ||
-                              detail.venueName != null)
-                            OutlinedButton.icon(
-                              onPressed: () => _openMaps(detail),
-                              icon: const Icon(Icons.directions_rounded),
-                              label: const Text('Chỉ đường'),
+                          if (hasMap)
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => _openMaps(detail),
+                                icon: const Icon(
+                                  Icons.directions_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Chỉ đường'),
+                              ),
                             ),
+                          if (hasMap && parsedStart != null)
+                            const SizedBox(width: 8),
                           if (parsedStart != null)
-                            FilledButton.tonalIcon(
-                              onPressed: () => _addToGoogleCalendar(detail),
-                              icon: const Icon(Icons.event_available_rounded),
-                              label: const Text('Thêm vào lịch'),
+                            Expanded(
+                              child: UiPrimaryButton(
+                                label: 'Thêm vào lịch',
+                                icon: Icons.event_available_rounded,
+                                compact: true,
+                                onPressed: () => _addToGoogleCalendar(detail),
+                              ),
                             ),
                         ],
                       ),
@@ -298,10 +402,69 @@ class _InvitationOverviewTab extends ConsumerWidget {
                   ],
                 ),
               ),
-            ),
+            ],
           ],
         );
       },
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: ui.surfaceMuted,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: ui.divider),
+          ),
+          child: Icon(icon, size: 16, color: ui.textPrimary),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: ui.textPrimary,
+                ),
+              ),
+              if (value.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: ui.textMuted,
+                    fontFeatures: AppUiTokens.tabularNums,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -340,18 +503,18 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
     if (data.participants.isNotEmpty) {
       for (final p in data.participants) {
         final raw = p.attendanceStatus.toUpperCase();
-        _memberDecisions[p.id] = (raw == 'ATTENDING' ||
-                raw == 'MAYBE' ||
-                raw == 'DECLINED')
-            ? raw
-            : (data.status == 'DECLINED'
-                ? 'DECLINED'
-                : data.status == 'MAYBE'
-                    ? 'MAYBE'
-                    : 'ATTENDING');
+        _memberDecisions[p.id] =
+            (raw == 'ATTENDING' || raw == 'MAYBE' || raw == 'DECLINED')
+                ? raw
+                : (data.status == 'DECLINED'
+                    ? 'DECLINED'
+                    : data.status == 'MAYBE'
+                        ? 'MAYBE'
+                        : 'ATTENDING');
       }
     } else {
-      final fallbackStatus = data.status == 'PENDING' ? 'ATTENDING' : data.status;
+      final fallbackStatus =
+          data.status == 'PENDING' ? 'ATTENDING' : data.status;
       _memberDecisions['__primary__'] = fallbackStatus;
     }
 
@@ -413,8 +576,8 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
       );
     }
 
-    final hasAttendingOrMaybe =
-        attendees.any((a) => a.decision == 'ATTENDING' || a.decision == 'MAYBE');
+    final hasAttendingOrMaybe = attendees
+        .any((a) => a.decision == 'ATTENDING' || a.decision == 'MAYBE');
     if (hasAttendingOrMaybe) {
       for (final ctrl in _extraControllers) {
         attendees.add(
@@ -430,7 +593,8 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
     final maybeCount = attendees.where((a) => a.decision == 'MAYBE').length;
     final overallStatus =
         yesCount > 0 ? 'ATTENDING' : maybeCount > 0 ? 'MAYBE' : 'DECLINED';
-    final partySize = yesCount > 0 ? yesCount : (maybeCount > 0 ? maybeCount : 1);
+    final partySize =
+        yesCount > 0 ? yesCount : (maybeCount > 0 ? maybeCount : 1);
 
     setState(() {
       _submitting = true;
@@ -475,6 +639,7 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
 
   @override
   Widget build(BuildContext context) {
+    final ui = context.ui;
     final rsvpAsync = ref.watch(guestRsvpProvider(widget.token));
     return AsyncValueWidget<GuestRsvpData>(
       value: rsvpAsync,
@@ -504,224 +669,203 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
         final willNeedApproval = extraCount > data.autoApproveExtraRemaining;
 
         return ListView(
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.all(16),
           children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Xác nhận tham dự (RSVP)',
-                      style: context.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Số suất được mời: ${data.expectedPeople} người',
-                      style: context.textTheme.bodySmall,
-                    ),
-                    if (data.pendingApproval) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.sm),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF3C7),
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.radiusSm),
-                        ),
-                        child: Text(
-                          data.pendingExtraNames.isNotEmpty
-                              ? 'Đang chờ cô dâu chú rể duyệt người đi cùng: ${data.pendingExtraNames.join(", ")}.'
-                              : 'Yêu cầu thêm người đi cùng của bạn đã được chuyển tới cô dâu chú rể xem xét.',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      'Thành viên trong thiệp mời',
-                      style: context.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    ...primaryRows.map((row) {
-                      final selected = _memberDecisions[row.id] ?? 'ATTENDING';
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              row.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            SegmentedButton<String>(
-                              segments: const [
-                                ButtonSegment(
-                                  value: 'ATTENDING',
-                                  label: Text('Sẽ đi'),
-                                ),
-                                ButtonSegment(
-                                  value: 'MAYBE',
-                                  label: Text('Phân vân'),
-                                ),
-                                ButtonSegment(
-                                  value: 'DECLINED',
-                                  label: Text('Không đi'),
-                                ),
-                              ],
-                              selected: {selected},
-                              onSelectionChanged: data.isLocked
-                                  ? null
-                                  : (set) => setState(
-                                        () =>
-                                            _memberDecisions[row.id] = set.first,
-                                      ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                    if (anyComing) ...[
-                      const Divider(height: AppSpacing.lg),
-                      Row(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const UiSectionHeading('Thành viên trong thiệp mời'),
+                UiStatusPill(
+                  text: 'Được mời: ${data.expectedPeople} người',
+                  background: ui.surfaceSubtle,
+                  foreground: ui.textSecondary,
+                  roundedFull: true,
+                ),
+              ],
+            ),
+            if (data.pendingApproval) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: ui.amberBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: ui.amberBorder),
+                ),
+                child: Text(
+                  data.pendingExtraNames.isNotEmpty
+                      ? 'Đang chờ cô dâu chú rể duyệt người đi cùng: ${data.pendingExtraNames.join(", ")}.'
+                      : 'Yêu cầu thêm người đi cùng của bạn đã được chuyển tới cô dâu chú rể xem xét.',
+                  style: TextStyle(fontSize: 12, color: ui.amberText),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            UiSectionCard(
+              child: Column(
+                children: [
+                  for (var i = 0; i < primaryRows.length; i++) ...[
+                    if (i > 0) Divider(height: 1, color: ui.divider),
+                    Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: Text(
-                              'Người đi cùng thêm',
-                              style: context.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
+                          Text(
+                            primaryRows[i].name,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: ui.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          IgnorePointer(
+                            ignoring: data.isLocked,
+                            child: Opacity(
+                              opacity: data.isLocked ? 0.6 : 1,
+                              child: UiSegmentedControl<String>(
+                                selected: _memberDecisions[primaryRows[i].id] ??
+                                    'ATTENDING',
+                                items: const [
+                                  (value: 'ATTENDING', label: 'Sẽ đi'),
+                                  (value: 'MAYBE', label: 'Phân vân'),
+                                  (value: 'DECLINED', label: 'Không đi'),
+                                ],
+                                onChanged: (v) => setState(
+                                  () => _memberDecisions[primaryRows[i].id] = v,
+                                ),
                               ),
                             ),
                           ),
-                          if (!data.isLocked && data.allowExtraSlotRequests)
-                            TextButton.icon(
-                              onPressed: _extraControllers.length >= 10
-                                  ? null
-                                  : _addCompanionRow,
-                              icon: const Icon(Icons.person_add_alt_1_rounded,
-                                  size: 18),
-                              label: const Text('Thêm người'),
-                            ),
                         ],
-                      ),
-                      if (!data.allowExtraSlotRequests)
-                        Text(
-                          'Cô dâu chú rể không mở đăng ký thêm người đi cùng cho buổi tiệc này.',
-                          style: context.textTheme.bodySmall,
-                        )
-                      else if (data.autoApproveExtraRemaining > 0)
-                        Text(
-                          'Có thể thêm tối đa ${data.autoApproveExtraRemaining} người đi cùng được tự động xác nhận ngay.',
-                          style: context.textTheme.bodySmall?.copyWith(
-                            color: AppColors.success,
-                          ),
-                        ),
-                      if (willNeedApproval && data.allowExtraSlotRequests) ...[
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.all(AppSpacing.sm),
-                          decoration: BoxDecoration(
-                            color: AppColors.brideSoft,
-                            borderRadius:
-                                BorderRadius.circular(AppSpacing.radiusSm),
-                          ),
-                          child: const Text(
-                            'Số lượng người đi cùng vượt định mức tự duyệt — yêu cầu sẽ được gửi tới cô dâu chú rể để sắp xếp bàn chu đáo hơn.',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.xs),
-                      for (var i = 0; i < _extraControllers.length; i++)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _extraControllers[i],
-                                  enabled: !data.isLocked,
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    labelText: 'Họ tên người đi cùng #${i + 1}',
-                                    hintText: 'VD: Nguyễn Thị Bình',
-                                  ),
-                                ),
-                              ),
-                              if (!data.isLocked)
-                                IconButton(
-                                  tooltip: 'Xóa',
-                                  onPressed: () => _removeCompanionRow(i),
-                                  icon: const Icon(Icons.close_rounded),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: _dietaryController,
-                      enabled: !data.isLocked,
-                      decoration: const InputDecoration(
-                        labelText: 'Chế độ ăn / dị ứng (tùy chọn)',
-                        hintText: 'VD: 1 suất ăn chay, dị ứng hải sản...',
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    TextField(
-                      controller: _noteController,
-                      enabled: !data.isLocked,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Lời nhắn tới cô dâu chú rể',
-                        hintText: 'VD: Gia đình có 1 bé nhỏ, cần ghế trẻ em...',
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    if (_feedback != null) ...[
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.sm),
-                        decoration: BoxDecoration(
-                          color: _feedbackIsError
-                              ? AppColors.error.withValues(alpha: 0.1)
-                              : AppColors.success.withValues(alpha: 0.1),
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.radiusSm),
-                        ),
-                        child: Text(
-                          _feedback!,
-                          style: TextStyle(
-                            color: _feedbackIsError
-                                ? AppColors.error
-                                : AppColors.success,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                    ],
-                    FilledButton(
-                      onPressed:
-                          data.isLocked || _submitting ? null : () => _submit(data),
-                      child: Text(
-                        data.isLocked
-                            ? 'RSVP đã khóa'
-                            : _submitting
-                                ? 'Đang gửi...'
-                                : 'Gửi xác nhận',
                       ),
                     ),
                   ],
+                ],
+              ),
+            ),
+            if (anyComing) ...[
+              const SizedBox(height: 18),
+              const UiSectionHeading('Người đi cùng thêm'),
+              const SizedBox(height: 6),
+              if (!data.allowExtraSlotRequests)
+                Text(
+                  'Cô dâu chú rể không mở đăng ký thêm người đi cùng cho buổi tiệc này.',
+                  style: TextStyle(fontSize: 12, color: ui.textMuted),
+                )
+              else if (data.autoApproveExtraRemaining > 0)
+                Text(
+                  'Có thể thêm tối đa ${data.autoApproveExtraRemaining} người đi cùng được tự động xác nhận ngay.',
+                  style: TextStyle(fontSize: 12, color: ui.emeraldText),
+                ),
+              if (willNeedApproval && data.allowExtraSlotRequests) ...[
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: ui.amberBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: ui.amberBorder),
+                  ),
+                  child: Text(
+                    'Vượt định mức tự duyệt — yêu cầu sẽ được gửi tới cô dâu chú rể để sắp xếp bàn chu đáo hơn.',
+                    style: TextStyle(fontSize: 11.5, color: ui.amberText),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              for (var i = 0; i < _extraControllers.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _extraControllers[i],
+                          enabled: !data.isLocked,
+                          decoration: InputDecoration(
+                            labelText: 'Họ tên người đi cùng #${i + 1}',
+                            hintText: 'VD: Nguyễn Thị Bình',
+                          ),
+                        ),
+                      ),
+                      if (!data.isLocked)
+                        IconButton(
+                          tooltip: 'Xóa',
+                          onPressed: () => _removeCompanionRow(i),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: ui.textMuted,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              if (!data.isLocked &&
+                  data.allowExtraSlotRequests &&
+                  _extraControllers.length < 10)
+                UiDashedActionButton(
+                  icon: Icons.person_add_alt_1_outlined,
+                  label: 'Thêm người đi cùng',
+                  onPressed: _addCompanionRow,
+                ),
+            ],
+            const SizedBox(height: 18),
+            const UiSectionHeading('Ghi chú & Chế độ ăn'),
+            const SizedBox(height: 8),
+            UiSectionCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  TextField(
+                    controller: _dietaryController,
+                    enabled: !data.isLocked,
+                    decoration: const InputDecoration(
+                      labelText: 'Chế độ ăn / dị ứng (tùy chọn)',
+                      hintText: 'VD: 1 suất ăn chay, dị ứng hải sản...',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _noteController,
+                    enabled: !data.isLocked,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Lời nhắn tới cô dâu chú rể',
+                      hintText: 'VD: Gia đình có 1 bé nhỏ, cần ghế trẻ em...',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (_feedback != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _feedbackIsError ? ui.redBg : ui.emeraldBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _feedbackIsError ? ui.redBorder : ui.emeraldBorder,
+                  ),
+                ),
+                child: Text(
+                  _feedback!,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: _feedbackIsError ? ui.redText : ui.emeraldText,
+                  ),
                 ),
               ),
+              const SizedBox(height: 12),
+            ],
+            UiPrimaryButton(
+              label: data.isLocked ? 'RSVP đã khóa' : 'Gửi xác nhận',
+              loading: _submitting,
+              onPressed: data.isLocked ? null : () => _submit(data),
             ),
           ],
         );
@@ -731,74 +875,144 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
 }
 
 class _GuestQrTicketTab extends ConsumerWidget {
-  const _GuestQrTicketTab({required this.token});
+  const _GuestQrTicketTab({
+    required this.token,
+    required this.detail,
+  });
 
   final String token;
+  final GuestInvitationDetail? detail;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final ui = context.ui;
     final qrAsync = ref.watch(guestQrBytesProvider(token));
     final mapAsync = ref.watch(guestSeatingMapProvider(token));
     final primarySeat = mapAsync.valueOrNull?.receptions
         .expand((r) => r.seats)
         .where((s) => s.status != 'UNUSED' && s.tableName != null)
         .firstOrNull;
+    final parsedStart = detail?.startsAt != null
+        ? DateTime.tryParse(detail!.startsAt!)?.toLocal()
+        : null;
+    final formattedStart = parsedStart != null
+        ? DateFormat('HH:mm · dd/MM/yyyy').format(parsedStart)
+        : null;
 
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              children: [
-                Text(
-                  'Vé QR Check-in ngày tiệc',
-                  style: context.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+        Container(
+          decoration: BoxDecoration(
+            color: ui.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: ui.border),
+          ),
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              Text(
+                'VÉ CHECK-IN NGÀY TIỆC',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.4,
+                  color: ui.textMuted,
                 ),
-                const SizedBox(height: AppSpacing.xs),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                detail?.addressedName ?? 'Quý khách',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: ui.textPrimary,
+                ),
+              ),
+              if (detail?.receptionName != null || formattedStart != null) ...[
+                const SizedBox(height: 4),
                 Text(
-                  'Đưa mã này cho lễ tân khi tới sảnh để check-in nhanh và xem vị trí bàn ngồi.',
+                  [
+                    if (detail?.receptionName != null) detail!.receptionName!,
+                    ?formattedStart,
+                  ].join(' · '),
                   textAlign: TextAlign.center,
-                  style: context.textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                SizedBox(
-                  height: 240,
-                  width: 240,
-                  child: AsyncValueWidget(
-                    value: qrAsync,
-                    onRetry: () => ref.invalidate(guestQrBytesProvider(token)),
-                    data: (bytes) => Container(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius:
-                            BorderRadius.circular(AppSpacing.radiusMd),
-                        border: Border.all(color: AppColors.brideBorder),
-                      ),
-                      child: Image.memory(bytes, fit: BoxFit.contain),
-                    ),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: ui.textSecondary,
+                    fontFeatures: AppUiTokens.tabularNums,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                if (primarySeat != null)
-                  Chip(
-                    avatar: const Icon(
-                      Icons.table_restaurant_rounded,
-                      size: 18,
-                      color: AppColors.primary,
-                    ),
-                    label: Text(
-                      '${primarySeat.tableName}'
-                      '${primarySeat.seatNumber != null ? ' · Ghế #${primarySeat.seatNumber}' : ''}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
               ],
-            ),
+              if (detail?.venueName != null && detail!.venueName!.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  detail!.venueName!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11.5, color: ui.textMuted),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Text(
+                'Đưa mã này cho lễ tân khi tới sảnh để check-in nhanh.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11.5, color: ui.textMuted),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 230,
+                width: 230,
+                child: AsyncValueWidget(
+                  value: qrAsync,
+                  onRetry: () => ref.invalidate(guestQrBytesProvider(token)),
+                  data: (bytes) => Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: ui.border),
+                    ),
+                    child: Image.memory(bytes, fit: BoxFit.contain),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Divider(height: 1, color: ui.divider),
+              const SizedBox(height: 16),
+              if (primarySeat != null)
+                UiStatusPill(
+                  text:
+                      '${primarySeat.tableName}${primarySeat.seatNumber != null ? ' · Ghế G${primarySeat.seatNumber}' : ''}',
+                  background: ui.ctaBg,
+                  foreground: ui.ctaFg,
+                  roundedFull: true,
+                )
+              else
+                UiStatusPill(
+                  text: 'Chưa công bố số bàn',
+                  background: ui.surfaceSubtle,
+                  foreground: ui.textMuted,
+                  roundedFull: true,
+                ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.offline_pin_outlined,
+                    size: 14,
+                    color: ui.emeraldSolid,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Vé đã được lưu offline trên máy',
+                    style: TextStyle(fontSize: 11.5, color: ui.textMuted),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ],
@@ -806,36 +1020,91 @@ class _GuestQrTicketTab extends ConsumerWidget {
   }
 }
 
-class _GuestSeatingMapTab extends ConsumerWidget {
+class _GuestSeatingMapTab extends ConsumerStatefulWidget {
   const _GuestSeatingMapTab({required this.token});
 
   final String token;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mapAsync = ref.watch(guestSeatingMapProvider(token));
+  ConsumerState<_GuestSeatingMapTab> createState() =>
+      _GuestSeatingMapTabState();
+}
+
+class _GuestSeatingMapTabState extends ConsumerState<_GuestSeatingMapTab> {
+  int _selectedReceptionIdx = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final mapAsync = ref.watch(guestSeatingMapProvider(widget.token));
     return AsyncValueWidget<GuestSeatingMapResponse>(
       value: mapAsync,
-      onRetry: () => ref.invalidate(guestSeatingMapProvider(token)),
+      onRetry: () => ref.invalidate(guestSeatingMapProvider(widget.token)),
       data: (response) {
         if (!response.published || response.receptions.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
-              padding: EdgeInsets.all(AppSpacing.lg),
+              padding: const EdgeInsets.all(24),
               child: Text(
                 'Sơ đồ chỗ ngồi chưa được cô dâu chú rể công bố. Vui lòng quay lại gần ngày tiệc.',
                 textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: ui.textMuted),
               ),
             ),
           );
         }
 
-        final reception = response.receptions.first;
-        return GuestFloorMapCanvas(reception: reception);
+        final safeIdx = _selectedReceptionIdx < response.receptions.length
+            ? _selectedReceptionIdx
+            : 0;
+        final reception = response.receptions[safeIdx];
+
+        return Column(
+          children: [
+            if (response.receptions.length > 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                child: SizedBox(
+                  height: 34,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: response.receptions.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (context, idx) {
+                      final rec = response.receptions[idx];
+                      final active = idx == safeIdx;
+                      return ChoiceChip(
+                        label: Text(
+                          rec.receptionName,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight:
+                                active ? FontWeight.w600 : FontWeight.w500,
+                          ),
+                        ),
+                        selected: active,
+                        onSelected: (_) =>
+                            setState(() => _selectedReceptionIdx = idx),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            Expanded(
+              child: GuestFloorMapCanvas(
+                reception: reception,
+                onRefresh: () =>
+                    ref.invalidate(guestSeatingMapProvider(widget.token)),
+              ),
+            ),
+          ],
+        );
       },
     );
   }
 }
+
+enum _GuestGiftSubTab { gift, wishes }
 
 class _GuestGiftAndWishesTab extends ConsumerStatefulWidget {
   const _GuestGiftAndWishesTab({
@@ -853,24 +1122,14 @@ class _GuestGiftAndWishesTab extends ConsumerStatefulWidget {
 
 class _GuestGiftAndWishesTabState
     extends ConsumerState<_GuestGiftAndWishesTab> {
-  final _wishNameController = TextEditingController();
-  final _wishMessageController = TextEditingController();
+  _GuestGiftSubTab _subTab = _GuestGiftSubTab.gift;
   final _giftAmountController = TextEditingController(text: '1000000');
   final _giftNoteController = TextEditingController();
   final _vnd = NumberFormat.decimalPattern('vi_VN');
-  bool _busyWish = false;
   bool _busyGift = false;
 
   @override
-  void initState() {
-    super.initState();
-    _wishNameController.text = widget.detail?.recipientName ?? '';
-  }
-
-  @override
   void dispose() {
-    _wishNameController.dispose();
-    _wishMessageController.dispose();
     _giftAmountController.dispose();
     _giftNoteController.dispose();
     super.dispose();
@@ -883,8 +1142,9 @@ class _GuestGiftAndWishesTabState
     }
   }
 
-  Future<void> _createAndClaimGift(GuestGiftPageData page) async {
-    final digits = _giftAmountController.text.replaceAll(RegExp(r'[^0-9]'), '');
+  Future<void> _createGift(GuestGiftPageData page) async {
+    final digits =
+        _giftAmountController.text.replaceAll(RegExp(r'[^0-9]'), '');
     final amount = int.tryParse(digits) ?? 0;
     if (amount < 10000) {
       context.showSnackBar('Số tiền mừng tối thiểu 10.000 đ.', isError: true);
@@ -896,9 +1156,8 @@ class _GuestGiftAndWishesTabState
       final created = await ref.read(guestRepositoryProvider).createGuestGift(
             token: widget.token,
             amount: amount,
-            accountId: accountId != null && accountId.isNotEmpty
-                ? accountId
-                : null,
+            accountId:
+                accountId != null && accountId.isNotEmpty ? accountId : null,
             message: _giftNoteController.text,
           );
       _giftNoteController.clear();
@@ -933,325 +1192,605 @@ class _GuestGiftAndWishesTabState
     }
   }
 
-  Future<void> _submitWish(String slug) async {
-    final name = _wishNameController.text.trim();
-    final msg = _wishMessageController.text.trim();
-    if (name.isEmpty || msg.isEmpty) {
-      context.showSnackBar('Hãy nhập tên và lời chúc.', isError: true);
-      return;
-    }
-    setState(() => _busyWish = true);
-    try {
-      await ref.read(guestRepositoryProvider).addWish(
-            slug: slug,
-            name: name,
-            message: msg,
-          );
-      _wishMessageController.clear();
-      ref.invalidate(guestWishesProvider(slug));
-      if (mounted) {
-        context.showSnackBar('Đã gửi lời chúc lên sổ lưu bút!');
-      }
-    } on AppFailure catch (f) {
-      if (mounted) context.showSnackBar(f.message, isError: true);
-    } finally {
-      if (mounted) setState(() => _busyWish = false);
-    }
+  Future<void> _openWishSheet(String slug) async {
+    final nameCtrl =
+        TextEditingController(text: widget.detail?.recipientName ?? '');
+    final msgCtrl = TextEditingController();
+    var busy = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheet) => UiBottomSheetShell(
+          title: 'Gửi lời chúc lên sổ lưu bút',
+          subtitle: 'Gửi những lời chúc tốt đẹp nhất đến cô dâu & chú rể.',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Tên của bạn'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: msgCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Lời chúc phúc',
+                  hintText: 'Chúc hai bạn trăm năm hạnh phúc...',
+                ),
+              ),
+              const SizedBox(height: 16),
+              UiPrimaryButton(
+                label: 'Gửi lời chúc',
+                icon: Icons.favorite_outline_rounded,
+                loading: busy,
+                onPressed: () async {
+                  final name = nameCtrl.text.trim();
+                  final msg = msgCtrl.text.trim();
+                  if (name.isEmpty || msg.isEmpty) {
+                    context.showSnackBar(
+                      'Hãy nhập tên và lời chúc.',
+                      isError: true,
+                    );
+                    return;
+                  }
+                  setSheet(() => busy = true);
+                  try {
+                    await ref.read(guestRepositoryProvider).addWish(
+                          slug: slug,
+                          name: name,
+                          message: msg,
+                        );
+                    ref.invalidate(guestWishesProvider(slug));
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    if (mounted) {
+                      this.context.showSnackBar(
+                            'Đã gửi lời chúc lên sổ lưu bút!',
+                          );
+                    }
+                  } on AppFailure catch (f) {
+                    if (context.mounted) {
+                      context.showSnackBar(f.message, isError: true);
+                    }
+                    setSheet(() => busy = false);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    msgCtrl.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final ui = context.ui;
     final giftAsync = ref.watch(guestGiftPageProvider(widget.token));
     final slug = widget.detail?.weddingSlug;
     final wishesAsync = slug != null && slug.isNotEmpty
         ? ref.watch(guestWishesProvider(slug))
         : null;
 
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(guestGiftPageProvider(widget.token));
-        if (slug != null && slug.isNotEmpty) {
-          ref.invalidate(guestWishesProvider(slug));
-        }
-      },
-      child: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: [
-          Text(
-            'Mừng cưới VietQR',
-            style: context.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: UiSegmentedControl<_GuestGiftSubTab>(
+            selected: _subTab,
+            items: const [
+              (value: _GuestGiftSubTab.gift, label: 'Mừng cưới VietQR'),
+              (value: _GuestGiftSubTab.wishes, label: 'Sổ lưu bút'),
+            ],
+            onChanged: (v) => setState(() => _subTab = v),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          giftAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.all(AppSpacing.md),
-              child: Center(child: CircularProgressIndicator.adaptive()),
-            ),
-            error: (_, _) => const Card(
-              child: Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: Text(
-                  'Cô dâu chú rể chưa mở mục mừng cưới trực tuyến cho thiệp này.',
-                ),
-              ),
-            ),
-            data: (page) {
-              if (!page.qrEnabled || page.accounts.isEmpty) {
-                return const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(AppSpacing.md),
-                    child: Text('Mục mừng cưới VietQR hiện đang ẩn.'),
-                  ),
-                );
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(guestGiftPageProvider(widget.token));
+              if (slug != null && slug.isNotEmpty) {
+                ref.invalidate(guestWishesProvider(slug));
               }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ...page.accounts.map(
-                    (acc) => Card(
-                      color: AppColors.brideSoft,
-                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              acc.label?.isNotEmpty == true
-                                  ? '${acc.label} · ${acc.bankName}'
-                                  : acc.bankName,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 4),
-                            Text('${acc.accountName} · ${acc.accountNumber}'),
-                            if (acc.qrImageUrl != null &&
-                                acc.qrImageUrl!.isNotEmpty) ...[
-                              const SizedBox(height: AppSpacing.sm),
-                              Center(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.network(
-                                    acc.qrImageUrl!,
-                                    width: 180,
-                                    height: 180,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, _, _) => const SizedBox(),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: AppSpacing.sm),
-                            Wrap(
-                              spacing: AppSpacing.xs,
-                              children: [
-                                OutlinedButton.icon(
-                                  onPressed: () =>
-                                      _copy('số tài khoản', acc.accountNumber),
-                                  icon: const Icon(Icons.copy_rounded, size: 16),
-                                  label: const Text('Sao chép STK'),
-                                ),
-                                if (acc.transferContent != null &&
-                                    acc.transferContent!.isNotEmpty)
-                                  OutlinedButton.icon(
-                                    onPressed: () => _copy(
-                                      'nội dung CK',
-                                      acc.transferContent!,
-                                    ),
-                                    icon:
-                                        const Icon(Icons.notes_rounded, size: 16),
-                                    label: const Text('Sao chép ND'),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
+            },
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (_subTab == _GuestGiftSubTab.gift)
+                  giftAsync.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator.adaptive()),
+                    ),
+                    error: (_, _) => UiSectionCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        'Cô dâu chú rể chưa mở mục mừng cưới trực tuyến cho thiệp này.',
+                        style: TextStyle(fontSize: 13, color: ui.textMuted),
                       ),
                     ),
-                  ),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Column(
+                    data: (page) {
+                      if (!page.qrEnabled || page.accounts.isEmpty) {
+                        return UiSectionCard(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            'Mục mừng cưới VietQR hiện đang ẩn.',
+                            style: TextStyle(fontSize: 13, color: ui.textMuted),
+                          ),
+                        );
+                      }
+                      return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            'Tạo mã mừng cưới cá nhân hóa',
-                            style: context.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
+                          for (final acc in page.accounts)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: UiSectionCard(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      acc.label?.isNotEmpty == true
+                                          ? '${acc.label} · ${acc.bankName}'
+                                          : acc.bankName,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: ui.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      '${acc.accountName} · ${acc.accountNumber}',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: ui.textSecondary,
+                                        fontFeatures: AppUiTokens.tabularNums,
+                                      ),
+                                    ),
+                                    if (acc.qrImageUrl != null &&
+                                        acc.qrImageUrl!.isNotEmpty) ...[
+                                      const SizedBox(height: 12),
+                                      Center(
+                                        child: Image.network(
+                                          acc.qrImageUrl!,
+                                          width: 184,
+                                          height: 184,
+                                          fit: BoxFit.contain,
+                                          frameBuilder: (
+                                            context,
+                                            child,
+                                            frame,
+                                            wasSync,
+                                          ) {
+                                            if (wasSync || frame != null) {
+                                              return Container(
+                                                padding:
+                                                    const EdgeInsets.all(8),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white,
+                                                  borderRadius:
+                                                      BorderRadius.circular(14),
+                                                  border: Border.all(
+                                                    color: ui.border,
+                                                  ),
+                                                ),
+                                                child: child,
+                                              );
+                                            }
+                                            return Container(
+                                              width: 184,
+                                              height: 184,
+                                              decoration: BoxDecoration(
+                                                color: ui.surfaceMuted,
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                                border: Border.all(
+                                                  color: ui.border,
+                                                ),
+                                              ),
+                                              alignment: Alignment.center,
+                                              child:
+                                                  const SizedBox(
+                                                width: 22,
+                                                height: 22,
+                                                child: CircularProgressIndicator
+                                                    .adaptive(
+                                                  strokeWidth: 2,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          errorBuilder: (_, _, _) => Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.all(14),
+                                            decoration: BoxDecoration(
+                                              color: ui.surfaceMuted,
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
+                                                color: ui.border,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Container(
+                                                  width: 40,
+                                                  height: 40,
+                                                  decoration: BoxDecoration(
+                                                    color: ui.surface,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      10,
+                                                    ),
+                                                    border: Border.all(
+                                                      color: ui.border,
+                                                    ),
+                                                  ),
+                                                  child: Icon(
+                                                    Icons.qr_code_2_rounded,
+                                                    size: 22,
+                                                    color: ui.textPrimary,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        'Mã VietQR ngân hàng',
+                                                        style: TextStyle(
+                                                          fontSize: 13,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: ui.textPrimary,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 2),
+                                                      Text(
+                                                        'Mở ảnh mã QR hoặc sao chép STK bên dưới.',
+                                                        style: TextStyle(
+                                                          fontSize: 11.5,
+                                                          color: ui.textMuted,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                OutlinedButton(
+                                                  onPressed: () {
+                                                    final uri = Uri.tryParse(
+                                                      acc.qrImageUrl!,
+                                                    );
+                                                    if (uri != null) {
+                                                      launchUrl(
+                                                        uri,
+                                                        mode: LaunchMode
+                                                            .externalApplication,
+                                                      );
+                                                    }
+                                                  },
+                                                  style:
+                                                      OutlinedButton.styleFrom(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 7,
+                                                    ),
+                                                    minimumSize: Size.zero,
+                                                    tapTargetSize:
+                                                        MaterialTapTargetSize
+                                                            .shrinkWrap,
+                                                  ),
+                                                  child: const Text(
+                                                    'Xem QR',
+                                                    style:
+                                                        TextStyle(fontSize: 12),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: () => _copy(
+                                              'số tài khoản',
+                                              acc.accountNumber,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.copy_rounded,
+                                              size: 15,
+                                            ),
+                                            label: const Text('Sao chép STK'),
+                                          ),
+                                        ),
+                                        if (acc.transferContent != null &&
+                                            acc.transferContent!.isNotEmpty) ...[
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              onPressed: () => _copy(
+                                                'nội dung CK',
+                                                acc.transferContent!,
+                                              ),
+                                              icon: const Icon(
+                                                Icons.notes_rounded,
+                                                size: 15,
+                                              ),
+                                              label: const Text('Sao chép ND'),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          TextField(
-                            controller: _giftAmountController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Số tiền mừng (VNĐ)',
-                              prefixIcon: Icon(Icons.payments_outlined),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Wrap(
-                            spacing: AppSpacing.xs,
-                            children: (page.suggestedAmounts.isNotEmpty
-                                    ? page.suggestedAmounts
-                                    : const [500000, 1000000, 2000000])
-                                .map(
-                                  (v) => ActionChip(
-                                    label: Text('${v ~/ 1000}k'),
-                                    onPressed: () =>
-                                        _giftAmountController.text = '$v',
+                          const SizedBox(height: 4),
+                          const UiSectionHeading('Tạo mã mừng cưới cá nhân hóa'),
+                          const SizedBox(height: 8),
+                          UiSectionCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                TextField(
+                                  controller: _giftAmountController,
+                                  keyboardType: TextInputType.number,
+                                  onChanged: (_) => setState(() {}),
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: ui.textPrimary,
+                                    fontFeatures: AppUiTokens.tabularNums,
                                   ),
-                                )
-                                .toList(),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          TextField(
-                            controller: _giftNoteController,
-                            decoration: const InputDecoration(
-                              labelText: 'Lời chúc kèm theo (tùy chọn)',
+                                  decoration: InputDecoration(
+                                    labelText: 'Số tiền mừng (VNĐ)',
+                                    helperText: () {
+                                      final d = _giftAmountController.text
+                                          .replaceAll(RegExp(r'[^0-9]'), '');
+                                      final v = int.tryParse(d);
+                                      return v != null && v > 0
+                                          ? 'Hiển thị: ${_vnd.format(v)} đ'
+                                          : null;
+                                    }(),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 6,
+                                  children: (page.suggestedAmounts.isNotEmpty
+                                          ? page.suggestedAmounts
+                                          : const [500000, 1000000, 2000000])
+                                      .map(
+                                        (v) => UiFilterPill(
+                                          label: v >= 1000000
+                                              ? '${v ~/ 1000000}tr'
+                                              : '${v ~/ 1000}k',
+                                          selected:
+                                              _giftAmountController.text == '$v',
+                                          onTap: () => setState(
+                                            () => _giftAmountController.text =
+                                                '$v',
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                ),
+                                const SizedBox(height: 10),
+                                TextField(
+                                  controller: _giftNoteController,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Lời chúc kèm theo (tùy chọn)',
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                UiPrimaryButton(
+                                  label: 'Tạo mã chuyển khoản',
+                                  icon: Icons.qr_code_rounded,
+                                  loading: _busyGift,
+                                  onPressed: () => _createGift(page),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          FilledButton.icon(
-                            onPressed: _busyGift
-                                ? null
-                                : () => _createAndClaimGift(page),
-                            icon: const Icon(Icons.qr_code_rounded),
-                            label: const Text('Tạo mã chuyển khoản'),
                           ),
                           if (page.myGifts.isNotEmpty) ...[
-                            const Divider(height: 24),
-                            ...page.myGifts.map(
-                              (g) => ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  g.amount != null
-                                      ? '${_vnd.format(g.amount)} đ'
-                                      : (g.itemName ?? 'Quà mừng'),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${g.status}${g.transferContent != null ? ' · ${g.transferContent}' : ''}',
-                                ),
-                                trailing: g.status == 'PENDING'
-                                    ? TextButton(
-                                        onPressed: _busyGift
-                                            ? null
-                                            : () => _claimGift(g.id),
-                                        child: const Text('Đã chuyển'),
-                                      )
-                                    : const Icon(
-                                        Icons.check_circle_rounded,
-                                        color: AppColors.success,
-                                        size: 18,
+                            const SizedBox(height: 16),
+                            UiSectionHeading(
+                              'Lịch sử mừng cưới (${page.myGifts.length})',
+                            ),
+                            const SizedBox(height: 8),
+                            UiSectionCard(
+                              child: Column(
+                                children: [
+                                  for (var i = 0;
+                                      i < page.myGifts.length;
+                                      i++) ...[
+                                    if (i > 0)
+                                      Divider(height: 1, color: ui.divider),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 11,
                                       ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  page.myGifts[i].amount != null
+                                                      ? '${_vnd.format(page.myGifts[i].amount)} đ'
+                                                      : (page.myGifts[i]
+                                                              .itemName ??
+                                                          'Quà mừng'),
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: ui.textPrimary,
+                                                    fontFeatures:
+                                                        AppUiTokens.tabularNums,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Builder(
+                                                  builder: (_) {
+                                                    final st = page
+                                                        .myGifts[i].status
+                                                        .toUpperCase();
+                                                    final (label, bg, fg) =
+                                                        switch (st) {
+                                                      'CONFIRMED' ||
+                                                      'VERIFIED' =>
+                                                        (
+                                                          'Đã xác nhận',
+                                                          ui.emeraldBg,
+                                                          ui.emeraldText,
+                                                        ),
+                                                      'CLAIMED' => (
+                                                          'Đã báo chuyển khoản',
+                                                          ui.blueBg,
+                                                          ui.blueText,
+                                                        ),
+                                                      'CANCELLED' => (
+                                                          'Đã hủy',
+                                                          ui.redBg,
+                                                          ui.redText,
+                                                        ),
+                                                      _ => (
+                                                          'Chờ chuyển khoản',
+                                                          ui.amberBg,
+                                                          ui.amberText,
+                                                        ),
+                                                    };
+                                                    return UiStatusPill(
+                                                      text: label,
+                                                      background: bg,
+                                                      foreground: fg,
+                                                    );
+                                                  },
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (page.myGifts[i].status ==
+                                              'PENDING')
+                                            UiPrimaryButton(
+                                              label: 'Đã CK',
+                                              compact: true,
+                                              onPressed: _busyGift
+                                                  ? null
+                                                  : () => _claimGift(
+                                                        page.myGifts[i].id,
+                                                      ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ],
                         ],
-                      ),
+                      );
+                    },
+                  )
+                else ...[
+                  if (slug != null && slug.isNotEmpty) ...[
+                    UiDashedActionButton(
+                      icon: Icons.favorite_outline_rounded,
+                      label: '+ Gửi lời chúc mừng lên sổ lưu bút',
+                      onPressed: () => _openWishSheet(slug),
                     ),
-                  ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            'Sổ lưu bút chúc phúc',
-            style: context.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          if (slug == null || slug.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: Text('Thiệp này chưa bật sổ lưu bút công khai.'),
-              ),
-            )
-          else ...[
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: _wishNameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Tên của bạn',
-                        prefixIcon: Icon(Icons.person_outline_rounded),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    TextField(
-                      controller: _wishMessageController,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Lời chúc gửi cô dâu chú rể',
-                        hintText: 'Chúc hai bạn trăm năm hạnh phúc...',
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    FilledButton.icon(
-                      onPressed: _busyWish ? null : () => _submitWish(slug),
-                      icon: const Icon(Icons.favorite_rounded),
-                      label: Text(_busyWish ? 'Đang gửi...' : 'Gửi lời chúc'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            if (wishesAsync != null)
-              AsyncValueWidget<List<GuestStoryWish>>(
-                value: wishesAsync,
-                onRetry: () => ref.invalidate(guestWishesProvider(slug)),
-                data: (wishes) {
-                  if (wishes.isEmpty) {
-                    return const Card(
-                      child: Padding(
-                        padding: EdgeInsets.all(AppSpacing.md),
-                        child: Text('Hãy là người đầu tiên gửi lời chúc!'),
-                      ),
-                    );
-                  }
-                  return Column(
-                    children: wishes
-                        .map(
-                          (w) => Card(
-                            child: ListTile(
-                              leading: const CircleAvatar(
-                                backgroundColor: AppColors.brideSoft,
-                                foregroundColor: AppColors.primary,
-                                child: Icon(Icons.favorite_border_rounded,
-                                    size: 18),
-                              ),
-                              title: Text(
-                                w.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                    const SizedBox(height: 14),
+                    if (wishesAsync != null)
+                      AsyncValueWidget<List<GuestStoryWish>>(
+                        value: wishesAsync,
+                        onRetry: () => ref.invalidate(guestWishesProvider(slug)),
+                        data: (wishes) => UiSectionCard(
+                          child: wishes.isEmpty
+                              ? Padding(
+                                  padding: const EdgeInsets.all(20),
+                                  child: Center(
+                                    child: Text(
+                                      'Chưa có lời chúc nào — hãy là người đầu tiên!',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: ui.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : Column(
+                                  children: [
+                                    for (var i = 0; i < wishes.length; i++) ...[
+                                      if (i > 0)
+                                        Divider(height: 1, color: ui.divider),
+                                      Padding(
+                                        padding: const EdgeInsets.all(14),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Text(
+                                              wishes[i].name,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: ui.textPrimary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              wishes[i].message,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: ui.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                              ),
-                              subtitle: Text(w.message),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  );
-                },
-              ),
-          ],
-        ],
-      ),
+                        ),
+                      ),
+                  ] else
+                    UiSectionCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        'Sổ lưu bút chưa sẵn sàng cho thiệp này.',
+                        style: TextStyle(fontSize: 12.5, color: ui.textMuted),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

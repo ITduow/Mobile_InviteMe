@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/dio_client.dart';
+import '../../../guest/domain/entities/guest_models.dart';
 import '../../data/ops_repository.dart';
 import '../../domain/ops_models.dart';
 
@@ -22,6 +23,16 @@ final opsSeatingPlanProvider = FutureProvider.autoDispose
     .family<OpsSeatingPlan, ({String weddingId, String? receptionId})>(
   (ref, args) {
     return ref.watch(opsRepositoryProvider).getSeatingPlan(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
+final opsSeatingPublicationProvider = FutureProvider.autoDispose
+    .family<bool, ({String weddingId, String? receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).getSeatingPublished(
           weddingId: args.weddingId,
           receptionId: args.receptionId,
         );
@@ -97,3 +108,13 @@ final opsUnreadCountProvider =
     FutureProvider.autoDispose.family<int, String>((ref, weddingId) {
   return ref.watch(opsRepositoryProvider).getUnreadNotificationCount(weddingId);
 });
+
+final opsInvitationPreviewProvider = FutureProvider.autoDispose
+    .family<GuestInvitationDetail, ({String weddingId, String? receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).getResolvedInvitationPreview(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);

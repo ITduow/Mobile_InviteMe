@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,14 +25,54 @@ class InviteMeApp extends ConsumerWidget {
       routerConfig: router,
       builder: (context, child) {
         final content = child ?? const SizedBox.shrink();
-        if (!env.flavor.showBanner) {
-          return content;
-        }
-        return Banner(
-          message: env.flavor.bannerLabel,
-          location: BannerLocation.topEnd,
-          color: env.flavor.bannerColor,
-          child: content,
+        if (!kIsWeb) return content;
+
+        // On wide desktop browsers, present the mobile app inside a crisp
+        // 430px iPhone-proportioned shell instead of stretching to 1280px+.
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth <= 500) return content;
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            const mobileWidth = 430.0;
+            final mq = MediaQuery.of(context);
+            return ColoredBox(
+              color: isDark
+                  ? const Color(0xFF07080B)
+                  : const Color(0xFFECEEF2),
+              child: Center(
+                child: Container(
+                  width: mobileWidth,
+                  height: constraints.maxHeight,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    border: Border.symmetric(
+                      vertical: BorderSide(
+                        color: isDark
+                            ? const Color(0xFF23252C)
+                            : const Color(0xFFDCDFE6),
+                      ),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.45 : 0.08,
+                        ),
+                        blurRadius: 32,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: MediaQuery(
+                    data: mq.copyWith(
+                      size: Size(mobileWidth, constraints.maxHeight),
+                    ),
+                    child: content,
+                  ),
+                ),
+              ),
+            );
+          },
         );
       },
     );

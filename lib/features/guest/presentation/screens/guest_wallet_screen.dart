@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/router/route_names.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_spacing.dart';
-import '../../../../core/utils/extensions/context_extensions.dart';
+import '../../../../shared/ui/app_ui_components.dart';
+import '../../../../shared/ui/app_ui_tokens.dart';
+import '../../../../shared/ui/inviteme_brand_logo.dart';
 import '../../domain/entities/guest_models.dart';
 import '../providers/guest_providers.dart';
 
@@ -24,6 +25,17 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
   void dispose() {
     _inputController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim();
+    if (text != null && text.isNotEmpty) {
+      setState(() {
+        _inputController.text = text;
+        _inputError = null;
+      });
+    }
   }
 
   void _openInvitation() {
@@ -50,137 +62,220 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
   @override
   Widget build(BuildContext context) {
     final saved = ref.watch(guestWalletProvider);
+    final ui = context.ui;
+    final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ví thiệp của khách mời'),
-        actions: [
-          TextButton.icon(
-            onPressed: () => context.go(RoutePaths.login),
-            icon: const Icon(Icons.login_rounded, size: 18),
-            label: const Text('Chủ tiệc'),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
+      backgroundColor: ui.bg,
+      body: Column(
         children: [
-          Card(
-            color: AppColors.brideSoft,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.card_giftcard_rounded,
-                        color: AppColors.primary,
+          UiStickyHeader(
+            kicker: 'Khách mời · Không cần tài khoản',
+            title: 'Ví thiệp của khách mời',
+            leading: canPop
+                ? InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => Navigator.of(context).maybePop(),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.chevron_left_rounded,
+                        size: 22,
+                        color: ui.textSecondary,
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          'Mở thiệp cưới không cần tài khoản',
-                          style: context.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : const InviteMeBrandLogo(
+                    size: BrandLogoSize.sm,
+                    markOnly: true,
+                  ),
+            trailing: OutlinedButton.icon(
+              onPressed: () => context.go(RoutePaths.login),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.login_rounded, size: 15),
+              label: const Text('Chủ tiệc', style: TextStyle(fontSize: 12)),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                UiSectionCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Mở thiệp cưới nhanh',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: ui.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Dán link thiệp nhận qua Zalo/SMS, link báo hỷ hoặc mã trên thiệp giấy để xem lịch trình, xác nhận RSVP và lấy vé QR.',
+                        style: TextStyle(fontSize: 12, color: ui.textMuted),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _inputController,
+                        textInputAction: TextInputAction.go,
+                        onSubmitted: (_) => _openInvitation(),
+                        decoration: InputDecoration(
+                          labelText: 'Link thiệp mời, báo hỷ hoặc mã thiệp',
+                          hintText:
+                              'https://inviteme.vn/invite/... hoặc /bao-hy/...',
+                          errorText: _inputError,
+                          prefixIcon: const Icon(Icons.link_rounded, size: 18),
+                          suffixIcon: TextButton(
+                            onPressed: _pasteFromClipboard,
+                            child: const Text(
+                              'Dán',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      UiPrimaryButton(
+                        label: 'Mở thiệp mời',
+                        icon: Icons.mail_outline_rounded,
+                        onPressed: _openInvitation,
+                      ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Dán link thiệp nhận qua Zalo/SMS hoặc mã trên thiệp giấy để xem lịch trình, xác nhận RSVP, lấy mã QR check-in và tìm bàn ngồi.',
-                    style: context.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  TextField(
-                    controller: _inputController,
-                    textInputAction: TextInputAction.go,
-                    onSubmitted: (_) => _openInvitation(),
-                    decoration: InputDecoration(
-                      labelText: 'Link thiệp mời, báo hỷ hoặc mã thiệp',
-                      hintText: 'https://inviteme.vn/invite/... hoặc /bao-hy/...',
-                      errorText: _inputError,
-                      prefixIcon: const Icon(Icons.link_rounded),
-                      fillColor: Colors.white,
+                ),
+                const SizedBox(height: 20),
+                UiSectionHeading('Thiệp đã lưu trên máy (${saved.length})'),
+                const SizedBox(height: 8),
+                if (saved.isEmpty)
+                  UiSectionCard(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.bookmark_border_rounded,
+                          size: 32,
+                          color: ui.textMuted,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Chưa có thiệp nào được lưu. Khi bạn mở một thiệp mời, thiệp sẽ tự động lưu tại đây để ngày tiệc mở lại nhanh 1 chạm.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12.5, color: ui.textMuted),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  UiSectionCard(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < saved.length; i++) ...[
+                          if (i > 0) Divider(height: 1, color: ui.divider),
+                          InkWell(
+                            onTap: () => context.push(
+                              RoutePaths.guestInvitePath(saved[i].token),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: ui.roseTintBg,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: ui.roseTintBorder,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      Icons.favorite_rounded,
+                                      size: 17,
+                                      color: ui.roseAccent,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          saved[i].title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: ui.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          [
+                                            if (saved[i]
+                                                .recipientName
+                                                .isNotEmpty)
+                                              saved[i].recipientName,
+                                            if (saved[i].venueName != null &&
+                                                saved[i].venueName!.isNotEmpty)
+                                              saved[i].venueName!,
+                                          ].join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: ui.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    size: 18,
+                                    color: ui.textMuted,
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Xóa khỏi ví',
+                                    icon: Icon(
+                                      Icons.close_rounded,
+                                      size: 17,
+                                      color: ui.textMuted,
+                                    ),
+                                    onPressed: () => ref
+                                        .read(guestWalletProvider.notifier)
+                                        .remove(saved[i].token),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  FilledButton.icon(
-                    onPressed: _openInvitation,
-                    icon: const Icon(Icons.mail_outline_rounded),
-                    label: const Text('Mở thiệp mời'),
-                  ),
-                ],
-              ),
+              ],
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            'Thiệp đã lưu trên máy (${saved.length})',
-            style: context.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (saved.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.bookmark_border_rounded,
-                      size: 40,
-                      color: context.colorScheme.outline,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Chưa có thiệp nào được lưu. Khi bạn mở một thiệp mời, thiệp sẽ tự động lưu tại đây để ngày tiệc mở lại nhanh 1 chạm.',
-                      textAlign: TextAlign.center,
-                      style: context.textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            ...saved.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Card(
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: AppColors.brideSoft,
-                      foregroundColor: AppColors.primary,
-                      child: Icon(Icons.favorite_rounded, size: 20),
-                    ),
-                    title: Text(
-                      item.title,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      [
-                        item.recipientName,
-                        if (item.venueName != null && item.venueName!.isNotEmpty)
-                          item.venueName!,
-                      ].join(' · '),
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Xóa khỏi ví',
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      onPressed: () => ref
-                          .read(guestWalletProvider.notifier)
-                          .remove(item.token),
-                    ),
-                    onTap: () =>
-                        context.push(RoutePaths.guestInvitePath(item.token)),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
