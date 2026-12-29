@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/router/route_names.dart';
+import '../../../../core/services/qr_scanner_service.dart';
 import '../../../../shared/ui/app_ui_components.dart';
 import '../../../../shared/ui/app_ui_tokens.dart';
 import '../../../../shared/ui/inviteme_brand_logo.dart';
@@ -38,6 +39,34 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
         _inputController.text = text;
         _inputError = null;
       });
+    }
+  }
+
+  Future<void> _scanInvitationQr() async {
+    final result = await ref.read(qrScannerServiceProvider).scanQr();
+    if (!mounted) return;
+    switch (result.status) {
+      case QrScanStatus.scanned:
+        final value = result.rawValue ?? '';
+        if (value.isEmpty) return;
+        unawaited(HapticFeedback.selectionClick());
+        setState(() {
+          _inputController.text = value;
+          _inputError = null;
+        });
+        _openInvitation();
+      case QrScanStatus.cancelled:
+        return;
+      case QrScanStatus.unsupported:
+        setState(() {
+          _inputError =
+              'Quét QR bằng camera hỗ trợ trên ứng dụng điện thoại. Hãy dán link thiệp vào ô trên.';
+        });
+      case QrScanStatus.failed:
+        setState(() {
+          _inputError = result.errorMessage ??
+              'Không thể mở camera quét QR. Hãy dán đường link thiệp vào ô trên.';
+        });
     }
   }
 
@@ -166,6 +195,29 @@ class _GuestWalletScreenState extends ConsumerState<GuestWalletScreen> {
                         icon: Icons.mail_outline_rounded,
                         tone: UiButtonTone.brand,
                         onPressed: _openInvitation,
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _scanInvitationQr,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: ui.textPrimary,
+                          side: BorderSide(color: ui.border),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.qr_code_scanner_rounded,
+                          size: 18,
+                        ),
+                        label: const Text(
+                          'Quét mã QR trên thiệp',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   ),
