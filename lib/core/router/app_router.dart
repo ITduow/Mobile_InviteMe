@@ -12,6 +12,7 @@ import '../../features/guest/presentation/screens/guest_invitation_shell_screen.
 import '../../features/guest/presentation/screens/guest_wallet_screen.dart';
 import '../../features/ops/presentation/screens/wedding_ops_shell_screen.dart';
 import '../../features/weddings/presentation/screens/wedding_list_screen.dart';
+import 'deep_link_parser.dart';
 import 'route_names.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -31,6 +32,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     debugLogDiagnostics: kDebugMode,
     refreshListenable: authListenable,
     redirect: (context, state) {
+      final deepLinkTarget = resolveDeepLinkPath(state.uri);
+      if (deepLinkTarget != null) {
+        return deepLinkTarget;
+      }
+
       final authState = authListenable.value;
       final location = state.matchedLocation;
 

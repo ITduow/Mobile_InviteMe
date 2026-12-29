@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/config/env_config.dart';
 import '../../../../core/error/app_failure.dart';
+import '../../../../core/services/qr_image_saver_service.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
 import '../../../../shared/ui/app_ui_components.dart';
 import '../../../../shared/ui/app_ui_tokens.dart';
@@ -191,16 +192,11 @@ class _InvitationOverviewTab extends ConsumerWidget {
   final ValueChanged<int> onSwitchTab;
 
   Future<void> _openMaps(GuestInvitationDetail detail) async {
-    final raw =
-        detail.mapUrl ?? (detail.venueAddress ?? detail.venueName ?? '');
-    if (raw.trim().isEmpty) return;
-    final uri = raw.startsWith('http')
-        ? Uri.tryParse(raw)
-        : Uri.https(
-            'www.google.com',
-            '/maps/search/',
-            {'api': '1', 'query': raw},
-          );
+    final uri = buildGoogleMapsDirectionsUri(
+      mapUrl: detail.mapUrl,
+      venueName: detail.venueName,
+      venueAddress: detail.venueAddress,
+    );
     if (uri != null) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -915,7 +911,7 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
   }
 }
 
-class _GuestQrTicketTab extends ConsumerWidget {
+class _GuestQrTicketTab extends ConsumerStatefulWidget {
   const _GuestQrTicketTab({
     required this.token,
     required this.detail,
@@ -927,10 +923,71 @@ class _GuestQrTicketTab extends ConsumerWidget {
   final VoidCallback onOpenMap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_GuestQrTicketTab> createState() => _GuestQrTicketTabState();
+}
+
+class _GuestQrTicketTabState extends ConsumerState<_GuestQrTicketTab> {
+  bool _savingQr = false;
+
+  Future<void> _saveQrToGallery(Uint8List bytes) async {
+    if (_savingQr) return;
+    setState(() => _savingQr = true);
+    try {
+      final saver = ref.read(qrImageSaverServiceProvider);
+      final fileName = buildQrTicketFileName(widget.detail?.addressedName);
+      final res = await saver.savePngToGallery(
+        bytes: bytes,
+        fileName: fileName,
+      );
+      if (!mounted) return;
+      switch (res.status) {
+        case QrImageSaveStatus.saved:
+          context.showSnackBar(
+            'Đã lưu Vé QR vào thư viện ảnh (${res.savedPath ?? 'Pictures/InviteMe'}).',
+          );
+        case QrImageSaveStatus.unsupported:
+          context.showSnackBar(
+            'Lưu ảnh trực tiếp hỗ trợ trên điện thoại Android. Bạn có thể chụp màn hình để lưu vé.',
+          );
+        case QrImageSaveStatus.failed:
+          context.showSnackBar(
+            res.errorMessage ?? 'Không thể lưu Vé QR vào thư viện ảnh.',
+            isError: true,
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _savingQr = false);
+    }
+  }
+
+  Future<void> _openVenueDirections() async {
+    final d = widget.detail;
+    if (d == null) return;
+    final uri = buildGoogleMapsDirectionsUri(
+      mapUrl: d.mapUrl,
+      venueName: d.venueName,
+      venueAddress: d.venueAddress,
+    );
+    if (uri != null) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final token = widget.token;
+    final detail = widget.detail;
+    final onOpenMap = widget.onOpenMap;
     final ui = context.ui;
     final qrAsync = ref.watch(guestQrBytesProvider(token));
     final mapAsync = ref.watch(guestSeatingMapProvider(token));
+    final mapsUri = detail == null
+        ? null
+        : buildGoogleMapsDirectionsUri(
+            mapUrl: detail.mapUrl,
+            venueName: detail.venueName,
+            venueAddress: detail.venueAddress,
+          );
     final primarySeat = mapAsync.valueOrNull?.receptions
         .expand((r) => r.seats)
         .where((s) => s.status != 'UNUSED' && s.tableName != null)
@@ -1012,7 +1069,7 @@ class _GuestQrTicketTab extends ConsumerWidget {
                           detail!.venueName!.isNotEmpty) ...[
                         const SizedBox(height: 2),
                         Text(
-                          detail!.venueName!,
+                          detail.venueName!,
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 12, color: ui.textMuted),
                         ),
@@ -1165,6 +1222,90 @@ class _GuestQrTicketTab extends ConsumerWidget {
                             roundedFull: true,
                           ),
                         ),
+                      if (qrAsync.valueOrNull != null || mapsUri != null) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            if (qrAsync.valueOrNull != null)
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _savingQr
+                                      ? null
+                                      : () => _saveQrToGallery(
+                                            qrAsync.valueOrNull!,
+                                          ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: ui.textPrimary,
+                                    side: BorderSide(color: ui.border),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 11,
+                                      horizontal: 10,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: _savingQr
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.download_rounded,
+                                          size: 16,
+                                        ),
+                                  label: Text(
+                                    _savingQr
+                                        ? 'Đang lưu...'
+                                        : 'Lưu ảnh QR',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (qrAsync.valueOrNull != null && mapsUri != null)
+                              const SizedBox(width: 8),
+                            if (mapsUri != null)
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _openVenueDirections,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: ui.roseAccent,
+                                    side: BorderSide(color: ui.roseTintBorder),
+                                    backgroundColor: ui.roseTintBg,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 11,
+                                      horizontal: 10,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.directions_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Chỉ đường',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,

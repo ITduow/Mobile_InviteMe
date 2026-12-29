@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../../core/error/app_failure.dart';
 import '../../../../../core/offline/offline_queue_service.dart';
@@ -19,6 +20,7 @@ import 'checkin_hub_palette.dart';
 import 'checkin_table_editor_sheets.dart';
 import 'checkin_tables_tab.dart';
 import 'checkin_walkin_and_companion_sheets.dart';
+import 'fast_gate_result_sheet.dart';
 
 enum CheckInHubSubTab { groups, tables, guests }
 
@@ -57,6 +59,7 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
   CheckInGuestFilter _guestFilter = CheckInGuestFilter.all;
   bool _tableMapMode = false;
   bool _busy = false;
+  bool _fastGateContinuous = false;
 
   String? _toastMessage;
   Future<void> Function()? _toastUndoAction;
@@ -127,51 +130,132 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
     }
   }
 
-  Future<void> _handleQrLookup(OpsSeatingPlan plan) async {
-    final scanner = ref.read(qrScannerServiceProvider);
-    String? code;
-
+  Future<String?> _captureQrCode(QrScannerService scanner) async {
     if (scanner.isCameraSupported) {
       final scanResult = await scanner.scanQr();
-      if (!mounted) return;
+      if (!mounted) return null;
       switch (scanResult.status) {
         case QrScanStatus.scanned:
-          code = scanResult.rawValue;
+          return scanResult.rawValue;
         case QrScanStatus.cancelled:
-          return;
+          return null;
         case QrScanStatus.failed:
           _showToast(
             scanResult.errorMessage ??
                 'Không mở được camera. Vui lòng nhập mã thủ công.',
           );
-          code = await showCheckInQrLookupSheet(
+          return showCheckInQrLookupSheet(
             context,
             onScanCamera: scanner.scanQr,
           );
         case QrScanStatus.unsupported:
-          code = await showCheckInQrLookupSheet(context);
+          return showCheckInQrLookupSheet(context);
       }
-    } else {
-      code = await showCheckInQrLookupSheet(context);
     }
+    return showCheckInQrLookupSheet(context);
+  }
 
-    if (code == null || code.isEmpty || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      final result = await ref.read(opsRepositoryProvider).lookupByCode(
-            weddingId: widget.weddingId,
-            receptionId: _receptionId,
-            code: code,
-          );
+  Future<void> _handleQrLookup(
+    OpsSeatingPlan plan, {
+    bool forceContinuous = false,
+  }) async {
+    final scanner = ref.read(qrScannerServiceProvider);
+    final isContinuous = _fastGateContinuous || forceContinuous;
+
+    while (mounted) {
+      final code = await _captureQrCode(scanner);
+      if (code == null || code.isEmpty || !mounted) return;
+
+      setState(() => _busy = true);
+      OpsSeatLookupResult? lookup;
+      String? lookupError;
+      var offlineMatch = false;
+
+      try {
+        lookup = await ref.read(opsRepositoryProvider).lookupByCode(
+              weddingId: widget.weddingId,
+              receptionId: _receptionId,
+              code: code,
+            );
+      } on NetworkFailure catch (f) {
+        final localMatch = plan.lookupOfflineByCode(code);
+        if (localMatch != null) {
+          lookup = localMatch;
+          offlineMatch = true;
+        } else {
+          lookupError =
+              '${f.message} Không tìm thấy mã này trong bản lưu offline.';
+        }
+      } on AppFailure catch (f) {
+        lookupError = f.message;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+
       if (!mounted) return;
-      setState(() {
-        _activeGroupId = result.guestId;
-      });
-      _showToast('Đã mở nhóm ${result.recipientName}');
-    } on AppFailure catch (f) {
-      if (mounted) _showToast(f.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+
+      if (lookup == null) {
+        unawaited(scanner.playFeedback(QrFeedbackTone.error));
+        if (!isContinuous) {
+          _showToast(lookupError ?? 'Không tìm thấy vé mời hợp lệ');
+          return;
+        }
+        final action = await showFastGateResultSheet(
+          context: context,
+          lookup: null,
+          errorMessage: lookupError,
+          continuousMode: true,
+        );
+        if (action == FastGateAction.scanNext) continue;
+        return;
+      }
+
+      final pendingPlaces =
+          lookup.places.where((p) => p.eligible && !p.checkedIn).toList();
+      final tone = pendingPlaces.isEmpty
+          ? QrFeedbackTone.warning
+          : QrFeedbackTone.success;
+      unawaited(scanner.playFeedback(tone));
+
+      if (!isContinuous) {
+        setState(() => _activeGroupId = lookup!.guestId);
+        _showToast(
+          offlineMatch
+              ? 'Đã mở nhóm ${lookup.recipientName} (offline)'
+              : 'Đã mở nhóm ${lookup.recipientName}',
+        );
+        return;
+      }
+
+      final action = await showFastGateResultSheet(
+        context: context,
+        lookup: lookup,
+        isOfflineMatch: offlineMatch,
+        continuousMode: true,
+      );
+      if (!mounted) return;
+
+      switch (action) {
+        case FastGateAction.checkInAllAndContinue:
+          if (pendingPlaces.isNotEmpty) {
+            await _checkInPlaces(
+              guestId: lookup.guestId,
+              placeIds: pendingPlaces.map((p) => p.placeId).toList(),
+              label:
+                  'Đã điểm danh ${pendingPlaces.length} khách · ${lookup.recipientName}',
+            );
+            unawaited(scanner.playFeedback(QrFeedbackTone.success));
+          }
+          continue;
+        case FastGateAction.scanNext:
+          continue;
+        case FastGateAction.openDetail:
+          setState(() => _activeGroupId = lookup!.guestId);
+          return;
+        case FastGateAction.stop:
+        case null:
+          return;
+      }
     }
   }
 
@@ -921,6 +1005,11 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
                       onToggleLive: widget.onToggleLive,
                       safeTop: widget.safeTop,
                     ),
+                  if (plan.isOfflineFallback)
+                    _OfflineStatusStrip(
+                      cachedAt: plan.cachedAt,
+                      onRetry: _refreshPlan,
+                    ),
                   Expanded(
                     child: RefreshIndicator(
                       onRefresh: () async {
@@ -1064,40 +1153,106 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
               Positioned(
                 right: 16,
                 bottom: 16,
-                child: Material(
-                  color: CheckInHubPalette.gray900,
-                  elevation: 4,
-                  shadowColor: const Color(0x331F1B1A),
-                  borderRadius: BorderRadius.circular(999),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: () => _handleQrLookup(plan),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Material(
+                      color: _fastGateContinuous
+                          ? CheckInHubPalette.emerald600
+                          : CheckInHubPalette.white,
+                      elevation: 3,
+                      shadowColor: const Color(0x221F1B1A),
+                      shape: StadiumBorder(
+                        side: BorderSide(
+                          color: _fastGateContinuous
+                              ? CheckInHubPalette.emerald600
+                              : CheckInHubPalette.gray200,
+                        ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.qr_code_scanner_rounded,
-                            size: 18,
-                            color: CheckInHubPalette.white,
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () {
+                          setState(
+                            () => _fastGateContinuous = !_fastGateContinuous,
+                          );
+                          _showToast(
+                            _fastGateContinuous
+                                ? 'Đã bật chế độ Quét cổng liên tục'
+                                : 'Đã tắt chế độ Quét liên tục',
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
                           ),
-                          SizedBox(width: 7),
-                          Text(
-                            'Quét nhanh',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: CheckInHubPalette.white,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.bolt_rounded,
+                                size: 16,
+                                color: _fastGateContinuous
+                                    ? CheckInHubPalette.white
+                                    : CheckInHubPalette.gray700,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Liên tục',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: _fastGateContinuous
+                                      ? CheckInHubPalette.white
+                                      : CheckInHubPalette.gray800,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: _fastGateContinuous
+                          ? CheckInHubPalette.emerald600
+                          : CheckInHubPalette.gray900,
+                      elevation: 4,
+                      shadowColor: const Color(0x331F1B1A),
+                      borderRadius: BorderRadius.circular(999),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => _handleQrLookup(plan),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.qr_code_scanner_rounded,
+                                size: 18,
+                                color: CheckInHubPalette.white,
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                _fastGateContinuous
+                                    ? 'Quét cổng'
+                                    : 'Quét nhanh',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: CheckInHubPalette.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             if (_toastMessage != null)
@@ -1673,6 +1828,76 @@ class _CompactStatBox extends StatelessWidget {
             style: const TextStyle(
               fontSize: 10,
               color: CheckInHubPalette.gray500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OfflineStatusStrip extends StatelessWidget {
+  const _OfflineStatusStrip({
+    required this.cachedAt,
+    required this.onRetry,
+  });
+
+  final DateTime? cachedAt;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final timeStr = cachedAt != null
+        ? DateFormat('HH:mm').format(cachedAt!.toLocal())
+        : null;
+    final label = timeStr != null
+        ? 'Đang xem dữ liệu offline (lưu lúc $timeStr) · Check-in sẽ tự lưu chờ đồng bộ'
+        : 'Đang xem dữ liệu offline · Check-in sẽ tự lưu chờ đồng bộ';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: const BoxDecoration(
+        color: CheckInHubPalette.amber50,
+        border: Border(
+          bottom: BorderSide(color: CheckInHubPalette.amber200),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.cloud_off_rounded,
+            size: 16,
+            color: CheckInHubPalette.amber800,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: CheckInHubPalette.amber800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(
+              foregroundColor: CheckInHubPalette.amber800,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              backgroundColor: CheckInHubPalette.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+                side: const BorderSide(color: CheckInHubPalette.amber200),
+              ),
+            ),
+            child: const Text(
+              'Thử lại',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
             ),
           ),
         ],

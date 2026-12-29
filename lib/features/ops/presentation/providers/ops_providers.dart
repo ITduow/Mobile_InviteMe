@@ -1,12 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/dio_client.dart';
+import '../../../../core/storage/local_storage_service.dart';
 import '../../../guest/domain/entities/guest_models.dart';
 import '../../data/ops_repository.dart';
 import '../../domain/ops_models.dart';
 
 final opsRepositoryProvider = Provider<OpsRepository>((ref) {
-  return OpsRepository(ref.watch(dioProvider));
+  LocalStorageService? local;
+  try {
+    local = ref.watch(localStorageProvider);
+  } catch (_) {
+    local = null;
+  }
+  return OpsRepository(ref.watch(dioProvider), local);
 });
 
 final opsArrivalsProvider = FutureProvider.autoDispose

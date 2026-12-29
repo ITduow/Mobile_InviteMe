@@ -428,6 +428,8 @@ final class OpsGuestGroup extends Equatable {
     this.side,
     this.groupKind,
     this.note,
+    this.phone,
+    this.invitationToken,
     this.expectedPeople = 1,
   });
 
@@ -439,6 +441,8 @@ final class OpsGuestGroup extends Equatable {
       side: json['side'] as String?,
       groupKind: json['group']?.toString(),
       note: json['note'] as String?,
+      phone: json['phone'] as String?,
+      invitationToken: json['invitationToken'] as String?,
       expectedPeople: (json['expectedPeople'] as num?)?.toInt() ?? 1,
     );
   }
@@ -449,6 +453,8 @@ final class OpsGuestGroup extends Equatable {
   final String? side;
   final String? groupKind;
   final String? note;
+  final String? phone;
+  final String? invitationToken;
   final int expectedPeople;
 
   String get displayName =>
@@ -804,9 +810,15 @@ final class OpsSeatingPlan extends Equatable {
     this.canvasStage,
     this.canvasObjects = const [],
     this.receptionMode,
+    this.isOfflineFallback = false,
+    this.cachedAt,
   });
 
-  factory OpsSeatingPlan.fromJson(Map<String, dynamic> json) {
+  factory OpsSeatingPlan.fromJson(
+    Map<String, dynamic> json, {
+    bool isOfflineFallback = false,
+    DateTime? cachedAt,
+  }) {
     final version = (json['version'] as num?)?.toInt() ?? 0;
     final rawTables =
         json['tables'] is List ? json['tables'] as List : const <dynamic>[];
@@ -1039,6 +1051,8 @@ final class OpsSeatingPlan extends Equatable {
       canvasStage: canvasStage,
       canvasObjects: canvasObjects,
       receptionMode: receptionMode,
+      isOfflineFallback: isOfflineFallback,
+      cachedAt: cachedAt,
     );
   }
 
@@ -1080,6 +1094,8 @@ final class OpsSeatingPlan extends Equatable {
   final OpsCanvasPoint? canvasStage;
   final List<OpsCanvasObject> canvasObjects;
   final String? receptionMode;
+  final bool isOfflineFallback;
+  final DateTime? cachedAt;
 
   int get arrivedCount => places.isNotEmpty
       ? places.where((p) => p.isCheckedIn).length
@@ -1180,6 +1196,81 @@ final class OpsSeatingPlan extends Equatable {
     }).toList();
   }
 
+  /// Offline fallback lookup when the venue loses network connectivity.
+  /// Matches scanned QR tokens, guest/place IDs, phone numbers, or names
+  /// against the cached seating plan snapshot.
+  OpsSeatLookupResult? lookupOfflineByCode(String rawCode) {
+    final cleaned = rawCode.trim();
+    if (cleaned.isEmpty || places.isEmpty) return null;
+
+    var candidate = cleaned;
+    final uri = Uri.tryParse(cleaned);
+    if (uri != null && uri.pathSegments.isNotEmpty) {
+      final inviteIdx = uri.pathSegments.indexWhere(
+        (s) => s.toLowerCase() == 'invite' || s.toLowerCase() == 'i',
+      );
+      if (inviteIdx != -1 && inviteIdx + 1 < uri.pathSegments.length) {
+        candidate = uri.pathSegments[inviteIdx + 1];
+      }
+    }
+    final normalized = candidate.toLowerCase().replaceFirst('qr-', '');
+
+    String? matchedGuestId;
+    for (final g in guests) {
+      final gid = g.id.toLowerCase();
+      final tok = (g.invitationToken ?? '').trim().toLowerCase();
+      final phone =
+          (g.phone ?? '').replaceAll(RegExp(r'\s+'), '').toLowerCase();
+      if (gid == normalized ||
+          (tok.isNotEmpty && tok == normalized) ||
+          (normalized.length >= 6 && gid.startsWith(normalized)) ||
+          (phone.isNotEmpty && phone == normalized) ||
+          g.recipientName.toLowerCase() == normalized) {
+        matchedGuestId = g.id;
+        break;
+      }
+    }
+    if (matchedGuestId == null) {
+      for (final p in places) {
+        final gid = p.guestId.toLowerCase();
+        final pid = p.placeId.toLowerCase();
+        if (gid == normalized ||
+            pid == normalized ||
+            (normalized.length >= 6 && gid.startsWith(normalized)) ||
+            p.personName.toLowerCase() == normalized ||
+            p.groupName.toLowerCase() == normalized) {
+          matchedGuestId = p.guestId;
+          break;
+        }
+      }
+    }
+    if (matchedGuestId == null) return null;
+
+    final groupPlaces = places.where((p) => p.guestId == matchedGuestId).toList();
+    if (groupPlaces.isEmpty) return null;
+    final tableNameById = {for (final t in tables) t.id: t.name};
+
+    return OpsSeatLookupResult(
+      guestId: matchedGuestId,
+      recipientName: groupPlaces.first.groupName,
+      places: [
+        for (var i = 0; i < groupPlaces.length; i++)
+          OpsLookupPlace(
+            placeId: groupPlaces[i].placeId,
+            position: i + 1,
+            personName: groupPlaces[i].personName,
+            tableName: groupPlaces[i].tableId != null
+                ? tableNameById[groupPlaces[i].tableId!]
+                : null,
+            seatNumber: groupPlaces[i].seatNumber,
+            rsvpStatus: groupPlaces[i].rsvpStatus,
+            checkedIn: groupPlaces[i].isCheckedIn,
+            eligible: groupPlaces[i].rsvpStatus.toUpperCase() != 'DECLINED',
+          ),
+      ],
+    );
+  }
+
   @override
   List<Object?> get props => [
         version,
@@ -1192,6 +1283,8 @@ final class OpsSeatingPlan extends Equatable {
         places,
         brideTablesPerRow,
         groomTablesPerRow,
+        isOfflineFallback,
+        cachedAt,
       ];
 }
 
