@@ -1,15 +1,21 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../../../core/constants/api_endpoints.dart';
+import '../../../core/constants/storage_keys.dart';
+import '../../../core/error/app_failure.dart';
 import '../../../core/error/error_mapper.dart';
 import '../../../core/offline/offline_queue_service.dart';
+import '../../../core/storage/local_storage_service.dart';
 import '../../guest/domain/entities/guest_models.dart';
 import '../domain/ops_models.dart';
 
 final class OpsRepository {
-  const OpsRepository(this._dio);
+  const OpsRepository(this._dio, [this._localStorage]);
 
   final Dio _dio;
+  final LocalStorageService? _localStorage;
 
   Future<OpsSeatLookupResult> lookupByCode({
     required String weddingId,
@@ -307,17 +313,45 @@ final class OpsRepository {
     required String weddingId,
     String? receptionId,
   }) async {
+    final suffix = '${weddingId}_${receptionId ?? 'default'}';
+    final cacheKey = '${StorageKeys.opsSeatingCachePrefix}$suffix';
+    final tsKey = '${StorageKeys.opsSeatingCacheTsPrefix}$suffix';
     try {
       final response = await _dio.get<Object?>(
         ApiEndpoints.seatingPlan(weddingId, receptionId),
       );
-      return OpsSeatingPlan.fromJson(
-        response.data is Map<String, dynamic>
-            ? response.data as Map<String, dynamic>
-            : const <String, dynamic>{},
-      );
+      final map = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : const <String, dynamic>{};
+      if (map.isNotEmpty) {
+        await _localStorage?.setString(cacheKey, jsonEncode(map));
+        await _localStorage?.setString(
+          tsKey,
+          DateTime.now().toIso8601String(),
+        );
+      }
+      return OpsSeatingPlan.fromJson(map);
     } catch (error) {
-      throw ErrorMapper.map(error);
+      final failure = ErrorMapper.map(error);
+      if (failure is NetworkFailure) {
+        final cachedRaw = _localStorage?.getString(cacheKey);
+        if (cachedRaw != null && cachedRaw.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(cachedRaw);
+            if (decoded is Map<String, dynamic>) {
+              final tsRaw = _localStorage?.getString(tsKey);
+              return OpsSeatingPlan.fromJson(
+                decoded,
+                isOfflineFallback: true,
+                cachedAt: tsRaw != null ? DateTime.tryParse(tsRaw) : null,
+              );
+            }
+          } catch (_) {
+            // Fall through to mapped error.
+          }
+        }
+      }
+      throw failure;
     }
   }
 

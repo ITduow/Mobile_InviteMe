@@ -23,11 +23,17 @@ final class _FakeQrScannerService implements QrScannerService {
   final bool isCameraSupported;
 
   int scanCount = 0;
+  final List<QrFeedbackTone> tones = [];
 
   @override
   Future<QrScanResult> scanQr() async {
     scanCount++;
     return result;
+  }
+
+  @override
+  Future<void> playFeedback(QrFeedbackTone tone) async {
+    tones.add(tone);
   }
 }
 

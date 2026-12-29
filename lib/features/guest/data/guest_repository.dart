@@ -81,6 +81,12 @@ final class GuestRepository {
     }
   }
 
+  bool hasCachedQr(String token) {
+    final cachedB64 =
+        _localStorage?.getString('${StorageKeys.guestQrCachePrefix}$token');
+    return cachedB64 != null && cachedB64.isNotEmpty;
+  }
+
   Future<GuestRsvpData> getRsvp(String token) async {
     try {
       final response = await _dio.get<Object?>(
@@ -147,6 +153,7 @@ final class GuestRepository {
   }
 
   Future<GuestSeatingMapResponse> getSeatingMap(String token) async {
+    final cacheKey = '${StorageKeys.guestSeatingCachePrefix}$token';
     try {
       final response = await _dio.get<Object?>(
         ApiEndpoints.guestSeatingMap(token),
@@ -155,8 +162,20 @@ final class GuestRepository {
       final map = response.data is Map<String, dynamic>
           ? response.data as Map<String, dynamic>
           : <String, dynamic>{};
+      await _localStorage?.setString(cacheKey, jsonEncode(map));
       return GuestSeatingMapResponse.fromJson(map);
     } catch (error) {
+      final cachedRaw = _localStorage?.getString(cacheKey);
+      if (cachedRaw != null && cachedRaw.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(cachedRaw);
+          if (decoded is Map<String, dynamic>) {
+            return GuestSeatingMapResponse.fromJson(decoded);
+          }
+        } catch (_) {
+          // Fall through to mapped error.
+        }
+      }
       throw ErrorMapper.map(error);
     }
   }

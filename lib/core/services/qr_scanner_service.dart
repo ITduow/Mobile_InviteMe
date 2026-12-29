@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum QrScanStatus { scanned, cancelled, unsupported, failed }
+
+enum QrFeedbackTone { success, warning, error }
 
 final class QrScanResult extends Equatable {
   const QrScanResult._({
@@ -34,6 +38,8 @@ abstract interface class QrScannerService {
   bool get isCameraSupported;
 
   Future<QrScanResult> scanQr();
+
+  Future<void> playFeedback(QrFeedbackTone tone);
 }
 
 final class MethodChannelQrScannerService implements QrScannerService {
@@ -91,6 +97,29 @@ final class MethodChannelQrScannerService implements QrScannerService {
       return const QrScanResult.failed(
         'Không thể mở camera quét QR. Bạn có thể dán mã thủ công.',
       );
+    }
+  }
+
+  @override
+  Future<void> playFeedback(QrFeedbackTone tone) async {
+    try {
+      switch (tone) {
+        case QrFeedbackTone.success:
+          unawaited(HapticFeedback.mediumImpact());
+        case QrFeedbackTone.warning:
+          unawaited(HapticFeedback.heavyImpact());
+        case QrFeedbackTone.error:
+          unawaited(HapticFeedback.vibrate());
+      }
+    } catch (_) {
+      // Ignore haptic failures on unsupported platforms/tests.
+    }
+
+    if (!isCameraSupported) return;
+    try {
+      await _channel.invokeMethod<void>('playFeedback', {'tone': tone.name});
+    } catch (_) {
+      // Never block check-in flow if native audio feedback fails.
     }
   }
 }
