@@ -16,6 +16,7 @@ import '../../../../core/utils/extensions/context_extensions.dart';
 import '../../../../shared/ui/app_ui_components.dart';
 import '../../../../shared/ui/app_ui_tokens.dart';
 import '../../../../shared/ui/inviteme_brand_logo.dart';
+import '../../../../shared/ui/wedding_cover_frame.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../guest/domain/entities/guest_models.dart';
@@ -806,6 +807,7 @@ class _OwnerWeddingHeroCard extends ConsumerWidget {
     final ui = context.ui;
     final webBaseUrl = ref.watch(studioWebBaseUrlProvider);
     final apiOrigin = ref.watch(studioApiOriginProvider);
+    final coverConfig = ref.watch(weddingCoverFrameConfigProvider(wedding.id));
     final receptionsAsync = ref.watch(receptionsListProvider(wedding.id));
     final receptions = receptionsAsync.valueOrNull ?? const <ReceptionSummary>[];
     final nextDate = receptions.isNotEmpty
@@ -819,6 +821,8 @@ class _OwnerWeddingHeroCard extends ConsumerWidget {
     final badge = _countdownBadge(nextDate);
     final hasCoverPhoto =
         wedding.coverImageUrl != null && wedding.coverImageUrl!.trim().isNotEmpty;
+    final isOverlayDarkPhoto =
+        hasCoverPhoto && coverConfig.frameStyle != CoverFrameStyle.arch;
 
     return Container(
       decoration: BoxDecoration(
@@ -837,74 +841,164 @@ class _OwnerWeddingHeroCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          InkWell(
-            onTap: onOpenWedding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          WeddingCoverFrameWidget(
+            key: const Key('owner-wedding-cover-banner'),
+            weddingTitle: wedding.title,
+            coverImageUrl: wedding.coverImageUrl,
+            webBaseUrl: webBaseUrl,
+            apiOrigin: apiOrigin,
+            config: coverConfig,
+            captionSubtitle: _formatViDate(nextDate),
+            onTapImage: hasCoverPhoto
+                ? () => showWeddingCoverLightbox(
+                      context,
+                      rawUrl: wedding.coverImageUrl!,
+                      webBaseUrl: webBaseUrl,
+                      apiOrigin: apiOrigin,
+                      title: wedding.title,
+                    )
+                : (wedding.isOwner
+                    ? () => _showCoverImageSheet(context, ref, wedding)
+                    : null),
+            topOverlay: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _WeddingCoverBanner(
-                  key: const Key('owner-wedding-cover-banner'),
-                  weddingTitle: wedding.title,
-                  coverImageUrl: wedding.coverImageUrl,
-                  webBaseUrl: webBaseUrl,
-                  apiOrigin: apiOrigin,
-                  countdownBadge: badge,
-                  height: hasCoverPhoto ? 168 : 112,
-                  onManageCover: wedding.isOwner
-                      ? () => _showCoverImageSheet(context, ref, wedding)
-                      : null,
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              wedding.title,
-                              style: editorialTextStyle(
-                                context,
-                                fontSize: 28,
-                                fontWeight: FontWeight.w600,
-                                height: 1.15,
-                              ),
-                            ),
-                            if (receptions.isNotEmpty ||
-                                (wedding.venueName != null &&
-                                    wedding.venueName!.isNotEmpty)) ...[
-                              const SizedBox(height: 5),
-                              Text(
-                                [
-                                  if (receptions.isNotEmpty)
-                                    '${receptions.length} buổi tiệc',
-                                  if (wedding.venueName != null &&
-                                      wedding.venueName!.isNotEmpty)
-                                    wedding.venueName!,
-                                ].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: ui.textMuted,
-                                ),
-                              ),
-                            ],
-                          ],
+                      UiStatusPill(
+                        text: 'Chủ tiệc',
+                        background: isOverlayDarkPhoto
+                            ? Colors.white.withValues(alpha: 0.92)
+                            : ui.surface,
+                        foreground: ui.roseAccent,
+                        borderColor: ui.roseTintBorder,
+                        roundedFull: true,
+                      ),
+                      if (badge != null)
+                        UiStatusPill(
+                          text: badge,
+                          background: isOverlayDarkPhoto
+                              ? Colors.black.withValues(alpha: 0.56)
+                              : ui.surface.withValues(alpha: 0.9),
+                          foreground:
+                              isOverlayDarkPhoto ? Colors.white : ui.textPrimary,
+                          borderColor: isOverlayDarkPhoto
+                              ? Colors.white.withValues(alpha: 0.24)
+                              : ui.border,
+                          roundedFull: true,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 18,
-                        color: ui.textMuted,
-                      ),
                     ],
                   ),
                 ),
+                if (wedding.isOwner) ...[
+                  const SizedBox(width: 8),
+                  Material(
+                    color: isOverlayDarkPhoto
+                        ? Colors.black.withValues(alpha: 0.56)
+                        : ui.surface.withValues(alpha: 0.94),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      side: BorderSide(
+                        color: isOverlayDarkPhoto
+                            ? Colors.white.withValues(alpha: 0.28)
+                            : ui.roseTintBorder,
+                      ),
+                    ),
+                    child: InkWell(
+                      key: const Key('owner-wedding-manage-cover-btn'),
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => _showCoverImageSheet(context, ref, wedding),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              hasCoverPhoto
+                                  ? Icons.crop_rounded
+                                  : Icons.photo_camera_outlined,
+                              size: 13.5,
+                              color: isOverlayDarkPhoto
+                                  ? Colors.white
+                                  : ui.roseAccent,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              hasCoverPhoto ? 'Khung ảnh' : 'Thêm ảnh bìa',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isOverlayDarkPhoto
+                                    ? Colors.white
+                                    : ui.roseAccent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
+            ),
+          ),
+          InkWell(
+            onTap: onOpenWedding,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          wedding.title,
+                          style: editorialTextStyle(
+                            context,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w600,
+                            height: 1.15,
+                          ),
+                        ),
+                        if (receptions.isNotEmpty ||
+                            (wedding.venueName != null &&
+                                wedding.venueName!.isNotEmpty)) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            [
+                              if (receptions.isNotEmpty)
+                                '${receptions.length} buổi tiệc',
+                              if (wedding.venueName != null &&
+                                  wedding.venueName!.isNotEmpty)
+                                wedding.venueName!,
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: ui.textMuted,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 18,
+                    color: ui.textMuted,
+                  ),
+                ],
+              ),
             ),
           ),
           Divider(height: 1, color: ui.divider),
@@ -1016,6 +1110,7 @@ class _OwnerWeddingHeroCard extends ConsumerWidget {
   ) async {
     var busy = false;
     String? errorText;
+    String? applyingPresetId;
     final hasPhoto =
         wedding.coverImageUrl != null && wedding.coverImageUrl!.trim().isNotEmpty;
     final webBaseUrl = ref.read(studioWebBaseUrlProvider);
@@ -1025,132 +1120,385 @@ class _OwnerWeddingHeroCard extends ConsumerWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (context, setSheet) {
-          final ui = context.ui;
-          return UiBottomSheetShell(
-            title: hasPhoto ? 'Ảnh bìa đám cưới' : 'Thêm ảnh bìa đám cưới',
-            subtitle:
-                'Ảnh bìa hiển thị trên bảng điều hành, thiệp mời và báo hỷ (JPG/PNG/WebP tối đa 5 MB).',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (hasPhoto) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: SizedBox(
-                      height: 150,
-                      child: StudioSmartImage(
-                        rawUrl: wedding.coverImageUrl,
-                        webBaseUrl: webBaseUrl,
-                        apiOrigin: apiOrigin,
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        height: 150,
-                        placeholderColor: ui.roseTintBg,
+      builder: (sheetCtx) => Consumer(
+        builder: (context, sheetRef, _) {
+          final config =
+              sheetRef.watch(weddingCoverFrameConfigProvider(wedding.id));
+          return StatefulBuilder(
+            builder: (context, setSheet) {
+              final ui = context.ui;
+              return UiBottomSheetShell(
+                title: hasPhoto ? 'Khung & ảnh bìa đám cưới' : 'Thêm ảnh bìa đám cưới',
+                subtitle:
+                    'Chọn tỷ lệ ảnh chuẩn, kiểu khung viền sang trọng và ảnh cưới (JPG/PNG/WebP tối đa 5 MB).',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Live framed preview
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: ui.border),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: WeddingCoverFrameWidget(
+                          key: const Key('cover-sheet-live-preview'),
+                          weddingTitle: wedding.title,
+                          coverImageUrl: wedding.coverImageUrl,
+                          webBaseUrl: webBaseUrl,
+                          apiOrigin: apiOrigin,
+                          config: config,
+                          captionSubtitle: _formatViDate(wedding.mainEventAt),
+                          maxHeight: 220,
+                          compactEmptyHeight: 132,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                if (errorText != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: ui.redBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: ui.redBorder),
+                    const SizedBox(height: 16),
+
+                    // 1. Aspect ratio presets
+                    Text(
+                      'TỶ LỆ KHUNG HÌNH CHUẨN',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: ui.textMuted,
+                      ),
                     ),
-                    child: Text(
-                      errorText!,
-                      style: TextStyle(fontSize: 12, color: ui.redText),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final preset in CoverAspectPreset.values) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: _CoverChoiceChip(
+                                key: Key('aspect-chip-${preset.name}'),
+                                label: '${preset.ratioLabel} · ${preset.label}',
+                                selected: config.aspect == preset,
+                                onTap: () => sheetRef
+                                    .read(
+                                      weddingCoverFrameConfigProvider(
+                                        wedding.id,
+                                      ).notifier,
+                                    )
+                                    .update(config.copyWith(aspect: preset)),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                UiPrimaryButton(
-                  label: hasPhoto
-                      ? 'Chọn ảnh bìa mới từ thư viện'
-                      : 'Chọn ảnh bìa từ thư viện',
-                  icon: Icons.add_photo_alternate_outlined,
-                  tone: UiButtonTone.brand,
-                  loading: busy,
-                  onPressed: () async {
-                    setSheet(() {
-                      busy = true;
-                      errorText = null;
-                    });
-                    final pick =
-                        await ref.read(imagePickerServiceProvider).pickImage();
-                    if (!context.mounted) return;
-                    switch (pick.status) {
-                      case ImagePickStatus.cancelled:
-                        setSheet(() => busy = false);
-                        return;
-                      case ImagePickStatus.unsupported:
+                    const SizedBox(height: 14),
+
+                    // 2. Editorial frame styles
+                    Text(
+                      'KIỂU KHUNG ẢNH ĐẸP',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: ui.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final style in CoverFrameStyle.values) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: _CoverChoiceChip(
+                                key: Key('frame-chip-${style.name}'),
+                                icon: style.icon,
+                                label: style.label,
+                                selected: config.frameStyle == style,
+                                onTap: () => sheetRef
+                                    .read(
+                                      weddingCoverFrameConfigProvider(
+                                        wedding.id,
+                                      ).notifier,
+                                    )
+                                    .update(config.copyWith(frameStyle: style)),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // 3. Focal alignment (avoid cropping faces)
+                    Text(
+                      'CĂN GÓC ẢNH (TRÁNH CẮT KHUÔN MẶT)',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: ui.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    UiSegmentedControl<CoverFocalAlignment>(
+                      selected: config.focal,
+                      items: const [
+                        (
+                          value: CoverFocalAlignment.top,
+                          label: 'Ưu tiên trên',
+                        ),
+                        (
+                          value: CoverFocalAlignment.center,
+                          label: 'Chính giữa',
+                        ),
+                        (
+                          value: CoverFocalAlignment.bottom,
+                          label: 'Ưu tiên dưới',
+                        ),
+                      ],
+                      onChanged: (next) => sheetRef
+                          .read(
+                            weddingCoverFrameConfigProvider(wedding.id)
+                                .notifier,
+                          )
+                          .update(config.copyWith(focal: next)),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // 4. Built-in curated cover photos (1-tap apply)
+                    Text(
+                      'HOẶC CHỌN NHANH ẢNH BÌA MẪU CHUẨN',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.9,
+                        color: ui.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 104,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: kCuratedWeddingCoverPresets.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 10),
+                        itemBuilder: (context, index) {
+                          final preset = kCuratedWeddingCoverPresets[index];
+                          final isApplying = applyingPresetId == preset.id;
+                          return InkWell(
+                            key: Key('cover-preset-${preset.id}'),
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: busy
+                                ? null
+                                : () async {
+                                    setSheet(() {
+                                      busy = true;
+                                      applyingPresetId = preset.id;
+                                      errorText = null;
+                                    });
+                                    try {
+                                      final data = await rootBundle
+                                          .load(preset.assetPath);
+                                      final bytes = data.buffer.asUint8List();
+                                      await sheetRef
+                                          .read(weddingRepositoryProvider)
+                                          .uploadCoverImage(
+                                            weddingId: wedding.id,
+                                            bytes: bytes,
+                                            fileName: preset.fileName,
+                                            expectedVersion: wedding.version,
+                                          );
+                                      await sheetRef
+                                          .read(
+                                            weddingCoverFrameConfigProvider(
+                                              wedding.id,
+                                            ).notifier,
+                                          )
+                                          .update(
+                                            config.copyWith(
+                                              aspect: preset.recommendedAspect,
+                                              frameStyle:
+                                                  preset.recommendedFrame,
+                                              focal: CoverFocalAlignment.top,
+                                            ),
+                                          );
+                                      sheetRef.invalidate(weddingsListProvider);
+                                      if (sheetCtx.mounted) {
+                                        Navigator.of(sheetCtx).pop();
+                                      }
+                                      if (context.mounted) {
+                                        context.showSnackBar(
+                                          'Đã áp dụng ảnh bìa "${preset.title}"!',
+                                        );
+                                      }
+                                    } on AppFailure catch (f) {
+                                      setSheet(() {
+                                        busy = false;
+                                        applyingPresetId = null;
+                                        errorText = f.message;
+                                      });
+                                    } catch (_) {
+                                      setSheet(() {
+                                        busy = false;
+                                        applyingPresetId = null;
+                                        errorText =
+                                            'Không thể tải ảnh mẫu lúc này. Vui lòng thử lại.';
+                                      });
+                                    }
+                                  },
+                            child: SizedBox(
+                              width: 112,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(11),
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          Image.asset(
+                                            preset.assetPath,
+                                            fit: BoxFit.cover,
+                                            alignment:
+                                                const Alignment(0, -0.35),
+                                          ),
+                                          Positioned(
+                                            right: 5,
+                                            bottom: 5,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 5,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.black
+                                                    .withValues(alpha: 0.62),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                preset.recommendedAspect
+                                                    .ratioLabel,
+                                                style: const TextStyle(
+                                                  fontSize: 9.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          if (isApplying)
+                                            Container(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.45),
+                                              alignment: Alignment.center,
+                                              child: const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    preset.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: ui.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    if (errorText != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: ui.redBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: ui.redBorder),
+                        ),
+                        child: Text(
+                          errorText!,
+                          style: TextStyle(fontSize: 12, color: ui.redText),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    UiPrimaryButton(
+                      label: hasPhoto
+                          ? 'Chọn ảnh bìa mới từ thư viện'
+                          : 'Chọn ảnh bìa từ thư viện',
+                      icon: Icons.add_photo_alternate_outlined,
+                      tone: UiButtonTone.brand,
+                      loading: busy && applyingPresetId == null,
+                      onPressed: () async {
                         setSheet(() {
-                          busy = false;
-                          errorText =
-                              'Chọn ảnh trực tiếp từ máy hỗ trợ trên ứng dụng điện thoại Android.';
+                          busy = true;
+                          errorText = null;
                         });
-                        return;
-                      case ImagePickStatus.failed:
-                        setSheet(() {
-                          busy = false;
-                          errorText = pick.errorMessage ??
-                              'Không thể đọc ảnh đã chọn.';
-                        });
-                        return;
-                      case ImagePickStatus.picked:
-                        try {
-                          await ref
-                              .read(weddingRepositoryProvider)
-                              .uploadCoverImage(
-                                weddingId: wedding.id,
-                                bytes: pick.bytes!,
-                                fileName: pick.fileName ?? 'wedding_cover.jpg',
-                                expectedVersion: wedding.version,
-                              );
-                          ref.invalidate(weddingsListProvider);
-                          if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-                          if (context.mounted) {
-                            context.showSnackBar(
-                              'Đã cập nhật ảnh bìa đám cưới!',
-                            );
-                          }
-                        } on AppFailure catch (f) {
-                          setSheet(() {
-                            busy = false;
-                            errorText = f.message;
-                          });
-                        }
-                    }
-                  },
-                ),
-                if (hasPhoto) ...[
-                  const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: busy
-                        ? null
-                        : () async {
+                        final pick = await sheetRef
+                            .read(imagePickerServiceProvider)
+                            .pickImage();
+                        if (!context.mounted) return;
+                        switch (pick.status) {
+                          case ImagePickStatus.cancelled:
+                            setSheet(() => busy = false);
+                            return;
+                          case ImagePickStatus.unsupported:
                             setSheet(() {
-                              busy = true;
-                              errorText = null;
+                              busy = false;
+                              errorText =
+                                  'Chọn ảnh trực tiếp từ máy hỗ trợ trên ứng dụng điện thoại Android.';
                             });
+                            return;
+                          case ImagePickStatus.failed:
+                            setSheet(() {
+                              busy = false;
+                              errorText = pick.errorMessage ??
+                                  'Không thể đọc ảnh đã chọn.';
+                            });
+                            return;
+                          case ImagePickStatus.picked:
                             try {
-                              await ref
+                              await sheetRef
                                   .read(weddingRepositoryProvider)
-                                  .removeCoverImage(
+                                  .uploadCoverImage(
                                     weddingId: wedding.id,
+                                    bytes: pick.bytes!,
+                                    fileName:
+                                        pick.fileName ?? 'wedding_cover.jpg',
                                     expectedVersion: wedding.version,
                                   );
-                              ref.invalidate(weddingsListProvider);
+                              sheetRef.invalidate(weddingsListProvider);
                               if (sheetCtx.mounted) {
                                 Navigator.of(sheetCtx).pop();
                               }
                               if (context.mounted) {
                                 context.showSnackBar(
-                                  'Đã gỡ ảnh bìa đám cưới.',
+                                  'Đã cập nhật ảnh bìa đám cưới!',
                                 );
                               }
                             } on AppFailure catch (f) {
@@ -1159,24 +1507,120 @@ class _OwnerWeddingHeroCard extends ConsumerWidget {
                                 errorText = f.message;
                               });
                             }
-                          },
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: ui.redText,
-                      side: BorderSide(color: ui.redBorder),
-                      backgroundColor: ui.redBg,
-                      minimumSize: const Size.fromHeight(44),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                        }
+                      },
                     ),
-                    icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                    label: const Text('Gỡ ảnh bìa hiện tại'),
-                  ),
-                ],
-              ],
-            ),
+                    if (hasPhoto) ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                setSheet(() {
+                                  busy = true;
+                                  errorText = null;
+                                });
+                                try {
+                                  await sheetRef
+                                      .read(weddingRepositoryProvider)
+                                      .removeCoverImage(
+                                        weddingId: wedding.id,
+                                        expectedVersion: wedding.version,
+                                      );
+                                  sheetRef.invalidate(weddingsListProvider);
+                                  if (sheetCtx.mounted) {
+                                    Navigator.of(sheetCtx).pop();
+                                  }
+                                  if (context.mounted) {
+                                    context.showSnackBar(
+                                      'Đã gỡ ảnh bìa đám cưới.',
+                                    );
+                                  }
+                                } on AppFailure catch (f) {
+                                  setSheet(() {
+                                    busy = false;
+                                    errorText = f.message;
+                                  });
+                                }
+                              },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: ui.redText,
+                          side: BorderSide(color: ui.redBorder),
+                          backgroundColor: ui.redBg,
+                          minimumSize: const Size.fromHeight(44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon:
+                            const Icon(Icons.delete_outline_rounded, size: 17),
+                        label: const Text('Gỡ ảnh bìa hiện tại'),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
           );
         },
+      ),
+    );
+  }
+}
+
+class _CoverChoiceChip extends StatelessWidget {
+  const _CoverChoiceChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Material(
+      color: selected ? ui.roseTintBg : ui.surfaceMuted,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+        side: BorderSide(
+          color: selected ? ui.roseAccent : ui.border,
+          width: selected ? 1.2 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected ? ui.roseAccent : ui.textSecondary,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? ui.roseAccent : ui.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1284,201 +1728,6 @@ class _ReceptionQuickRow extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _WeddingCoverBanner extends StatelessWidget {
-  const _WeddingCoverBanner({
-    super.key,
-    required this.weddingTitle,
-    required this.coverImageUrl,
-    required this.webBaseUrl,
-    required this.apiOrigin,
-    this.countdownBadge,
-    this.height = 168,
-    this.onManageCover,
-  });
-
-  final String weddingTitle;
-  final String? coverImageUrl;
-  final String webBaseUrl;
-  final String apiOrigin;
-  final String? countdownBadge;
-  final double height;
-  final VoidCallback? onManageCover;
-
-  Widget _buildEditorialFallback(AppUiTokens ui, bool isDark) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? const [Color(0xFF2B1B22), Color(0xFF1F161B)]
-              : const [Color(0xFFFFF4F7), Color(0xFFFCE6EE)],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(
-            right: -18,
-            bottom: -24,
-            child: Icon(
-              Icons.favorite_rounded,
-              size: 112,
-              color: ui.roseAccent.withValues(alpha: isDark ? 0.14 : 0.11),
-            ),
-          ),
-          Positioned(
-            left: 20,
-            bottom: 14,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 14,
-                  color: ui.roseAccent.withValues(alpha: 0.78),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'THIỆP CƯỚI & ĐIỀU HÀNH TIỆC',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.25,
-                    color: ui.roseAccent.withValues(alpha: 0.88),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final hasPhoto =
-        coverImageUrl != null && coverImageUrl!.trim().isNotEmpty;
-
-    return SizedBox(
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (hasPhoto)
-            StudioSmartImage(
-              rawUrl: coverImageUrl,
-              webBaseUrl: webBaseUrl,
-              apiOrigin: apiOrigin,
-              fit: BoxFit.cover,
-              width: double.infinity,
-              height: height,
-              placeholderColor: ui.roseTintBg,
-              errorWidget: _buildEditorialFallback(ui, isDark),
-            )
-          else
-            _buildEditorialFallback(ui, isDark),
-          if (hasPhoto)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.32),
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.22),
-                  ],
-                  stops: const [0.0, 0.55, 1.0],
-                ),
-              ),
-            ),
-          Positioned(
-            top: 12,
-            left: 14,
-            right: 14,
-            child: Row(
-              children: [
-                UiStatusPill(
-                  text: 'Chủ tiệc',
-                  background: hasPhoto
-                      ? Colors.white.withValues(alpha: 0.92)
-                      : ui.surface,
-                  foreground: ui.roseAccent,
-                  borderColor: ui.roseTintBorder,
-                  roundedFull: true,
-                ),
-                if (countdownBadge != null) ...[
-                  const SizedBox(width: 8),
-                  UiStatusPill(
-                    text: countdownBadge!,
-                    background: hasPhoto
-                        ? Colors.black.withValues(alpha: 0.54)
-                        : ui.surface.withValues(alpha: 0.88),
-                    foreground: hasPhoto ? Colors.white : ui.textPrimary,
-                    borderColor: hasPhoto
-                        ? Colors.white.withValues(alpha: 0.24)
-                        : ui.border,
-                    roundedFull: true,
-                  ),
-                ],
-                const Spacer(),
-                if (onManageCover != null)
-                  Material(
-                    color: hasPhoto
-                        ? Colors.black.withValues(alpha: 0.54)
-                        : ui.surface.withValues(alpha: 0.92),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999),
-                      side: BorderSide(
-                        color: hasPhoto
-                            ? Colors.white.withValues(alpha: 0.28)
-                            : ui.roseTintBorder,
-                      ),
-                    ),
-                    child: InkWell(
-                      key: const Key('owner-wedding-manage-cover-btn'),
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: onManageCover,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.photo_camera_outlined,
-                              size: 13.5,
-                              color: hasPhoto ? Colors.white : ui.roseAccent,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              hasPhoto ? 'Đổi ảnh bìa' : 'Thêm ảnh bìa',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: hasPhoto ? Colors.white : ui.roseAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

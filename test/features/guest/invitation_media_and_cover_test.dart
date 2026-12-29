@@ -11,6 +11,7 @@ import 'package:invite_me/features/guest/presentation/widgets/studio_invitation_
 import 'package:invite_me/features/weddings/domain/wedding_models.dart';
 import 'package:invite_me/features/weddings/presentation/providers/wedding_providers.dart';
 import 'package:invite_me/features/weddings/presentation/screens/wedding_list_screen.dart';
+import 'package:invite_me/shared/ui/wedding_cover_frame.dart';
 
 /// Valid 1x1 transparent PNG in base64 for deterministic offline widget tests.
 const _kOnePixelPngBase64 =
@@ -341,17 +342,32 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('owner-wedding-cover-banner')), findsOneWidget);
-        expect(find.text('Đổi ảnh bìa'), findsOneWidget);
+        expect(find.text('Khung ảnh'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         await tester.tap(find.byKey(const Key('owner-wedding-manage-cover-btn')));
         await tester.pumpAndSettle();
 
-        expect(find.text('Ảnh bìa đám cưới'), findsOneWidget);
-        expect(find.text('Chọn ảnh bìa mới từ thư viện'), findsOneWidget);
+        expect(find.text('Khung & ảnh bìa đám cưới'), findsOneWidget);
+        expect(find.byKey(const Key('cover-sheet-live-preview')), findsOneWidget);
+        expect(find.byKey(const Key('aspect-chip-wide16x9')), findsOneWidget);
+        expect(find.byKey(const Key('frame-chip-arch')), findsOneWidget);
+        expect(find.byKey(const Key('frame-chip-polaroid')), findsOneWidget);
+
+        // Switching frame style & aspect ratio updates live preview cleanly
+        await tester.tap(find.byKey(const Key('aspect-chip-wide16x9')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('frame-chip-polaroid')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final pickBtn = find.text('Chọn ảnh bìa mới từ thư viện');
+        await tester.ensureVisible(pickBtn);
+        await tester.pumpAndSettle();
+        expect(pickBtn, findsOneWidget);
         expect(find.text('Gỡ ảnh bìa hiện tại'), findsOneWidget);
 
-        await tester.tap(find.text('Chọn ảnh bìa mới từ thư viện'));
+        await tester.tap(pickBtn);
         await tester.pumpAndSettle();
         expect(fakePicker.pickCalls, 1);
         expect(find.textContaining('ứng dụng điện thoại Android'), findsOneWidget);
@@ -388,8 +404,71 @@ void main() {
 
         expect(find.byKey(const Key('owner-wedding-cover-banner')), findsOneWidget);
         expect(find.text('Thêm ảnh bìa'), findsOneWidget);
-        expect(find.text('THIỆP CƯỚI & ĐIỀU HÀNH TIỆC'), findsOneWidget);
+        expect(find.text('KHUNG ẢNH BÌA 3:2'), findsOneWidget);
         expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('WeddingCoverFrameConfig & all 5 frame styles', () {
+    test('round-trips config to JSON and falls back cleanly on unknown values', () {
+      const cfg = WeddingCoverFrameConfig(
+        aspect: CoverAspectPreset.portrait4x5,
+        frameStyle: CoverFrameStyle.arch,
+        focal: CoverFocalAlignment.bottom,
+      );
+      final restored = WeddingCoverFrameConfig.fromJson(cfg.toJson());
+      expect(restored, cfg);
+
+      final fallback = WeddingCoverFrameConfig.fromJson(const {
+        'aspect': 'unknown_ratio',
+        'frameStyle': 'unknown_frame',
+        'focal': 'unknown_focal',
+      });
+      expect(fallback.aspect, CoverAspectPreset.classic3x2);
+      expect(fallback.frameStyle, CoverFrameStyle.galleryMat);
+      expect(fallback.focal, CoverFocalAlignment.top);
+      expect(kCuratedWeddingCoverPresets.length, greaterThanOrEqualTo(6));
+    });
+
+    testWidgets(
+      'renders all 5 CoverFrameStyles and 5 CoverAspectPresets without overflow on 360x640',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (var i = 0; i < CoverFrameStyle.values.length; i++) {
+          final style = CoverFrameStyle.values[i];
+          final aspect = CoverAspectPreset.values[i % CoverAspectPreset.values.length];
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeddingCoverFrameWidget(
+                    weddingTitle: 'Minh Anh & Quốc Bảo',
+                    coverImageUrl: _kOnePixelPngDataUri,
+                    webBaseUrl: 'https://inviteme.vn',
+                    captionSubtitle: '20/12/2026',
+                    config: WeddingCoverFrameConfig(
+                      aspect: aspect,
+                      frameStyle: style,
+                      focal: CoverFocalAlignment.top,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Frame style ${style.name} with aspect ${aspect.name} threw',
+          );
+        }
       },
     );
   });

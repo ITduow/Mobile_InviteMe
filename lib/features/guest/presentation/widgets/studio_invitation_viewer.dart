@@ -24,6 +24,7 @@ class StudioSmartImage extends StatelessWidget {
     required this.webBaseUrl,
     this.apiOrigin = '',
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.width,
     this.height,
     this.placeholderColor = const Color(0xFFF5F3F1),
@@ -34,6 +35,7 @@ class StudioSmartImage extends StatelessWidget {
   final String webBaseUrl;
   final String apiOrigin;
   final BoxFit fit;
+  final AlignmentGeometry alignment;
   final double? width;
   final double? height;
   final Color placeholderColor;
@@ -57,6 +59,7 @@ class StudioSmartImage extends StatelessWidget {
     return Image.network(
       url,
       fit: fit,
+      alignment: alignment,
       width: width,
       height: height,
       loadingBuilder: (context, child, loadingProgress) {
@@ -86,6 +89,7 @@ class StudioSmartImage extends StatelessWidget {
           return Image.memory(
             bytes,
             fit: fit,
+            alignment: alignment,
             width: width,
             height: height,
             errorBuilder: (_, _, _) => _buildFallback(),
@@ -108,6 +112,7 @@ class StudioSmartImage extends StatelessWidget {
       return Image.asset(
         bundledAssetPath,
         fit: fit,
+        alignment: alignment,
         width: width,
         height: height,
         errorBuilder: (_, _, _) {
