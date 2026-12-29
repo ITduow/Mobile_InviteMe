@@ -37,7 +37,7 @@ class _UnauthenticatedAuthRepository implements AuthRepository {
 }
 
 void main() {
-  testWidgets('unauthenticated app redirects to LoginScreen with Dev title',
+  testWidgets('unauthenticated app redirects to LoginScreen with clean brand title',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -61,7 +61,8 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('InviteME Dev'), findsOneWidget);
+    expect(find.text('InviteMe'), findsOneWidget);
+    expect(find.textContaining('Dev'), findsNothing);
     expect(find.text('Đăng nhập'), findsOneWidget);
   });
 }

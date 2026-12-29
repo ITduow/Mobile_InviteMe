@@ -1,11 +1,11 @@
 {
-  "name": "InviteME",
-  "short_name": "InviteME",
+  "name": "InviteMe",
+  "short_name": "InviteMe",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#0175C2",
-  "theme_color": "#0175C2",
-  "description": "InviteME wedding invitation and guest management",
+  "background_color": "#FFFFFF",
+  "theme_color": "#C9335A",
+  "description": "InviteMe — Thiệp cưới điện tử & điều hành ngày trọng đại",
   "orientation": "portrait-primary",
   "prefer_related_applications": false,
   "icons": [
