@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/error/app_failure.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/extensions/context_extensions.dart';
+import '../../../../shared/ui/app_ui_components.dart';
+import '../../../../shared/ui/app_ui_tokens.dart';
 import '../../../../shared/widgets/async_value_widget.dart';
 import '../../domain/ops_models.dart';
 import '../providers/ops_providers.dart';
@@ -29,6 +29,7 @@ class _OpsGiftReconciliationSectionState
     extends ConsumerState<OpsGiftReconciliationSection> {
   final _vnd = NumberFormat.decimalPattern('vi_VN');
   bool _busy = false;
+  String _giftFilter = 'ALL';
 
   void _refresh() {
     ref.invalidate(opsGiftSummaryProvider(widget.weddingId));
@@ -36,31 +37,45 @@ class _OpsGiftReconciliationSectionState
     ref.invalidate(opsUnmatchedTxProvider(widget.weddingId));
   }
 
+  String _shortMoney(int amount) {
+    if (amount >= 1000000) {
+      final m = amount / 1000000;
+      return '${m == m.roundToDouble() ? m.toInt() : m.toStringAsFixed(1)}tr';
+    }
+    if (amount >= 1000) return '${amount ~/ 1000}k';
+    return '$amount đ';
+  }
+
   Future<void> _confirmGift(OpsGiftRecord gift) async {
     int? amount = gift.amountExpected;
     if (amount == null || amount <= 0) {
       final ctrl = TextEditingController();
-      final ok = await showDialog<bool>(
+      final ok = await showModalBottomSheet<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('Xác nhận phong bì · ${gift.giverName}'),
-          content: TextField(
-            controller: ctrl,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Số tiền thực nhận (VNĐ)',
-            ),
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => UiBottomSheetShell(
+          title: 'Xác nhận phong bì',
+          subtitle: gift.giverName,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Số tiền thực nhận (VNĐ)',
+                  hintText: 'VD: 1000000',
+                ),
+              ),
+              const SizedBox(height: 16),
+              UiPrimaryButton(
+                label: 'Xác nhận đã nhận',
+                onPressed: () => Navigator.of(ctx).pop(true),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Xác nhận'),
-            ),
-          ],
         ),
       );
       amount = int.tryParse(ctrl.text.replaceAll(RegExp(r'[^0-9]'), ''));
@@ -88,34 +103,31 @@ class _OpsGiftReconciliationSectionState
 
   Future<void> _assignTx(OpsGiftTransaction tx) async {
     final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showModalBottomSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Gắn giao dịch ${_vnd.format(tx.amount)} đ'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => UiBottomSheetShell(
+        title: 'Gắn giao dịch ${_vnd.format(tx.amount)} đ',
+        subtitle: 'Nội dung CK: ${tx.content}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Nội dung CK: ${tx.content}', style: const TextStyle(fontSize: 12)),
-            const SizedBox(height: AppSpacing.sm),
             TextField(
               controller: ctrl,
+              autofocus: true,
               decoration: const InputDecoration(
-                labelText: 'Tên người mừng',
+                labelText: 'Tên khách / người mừng',
+                hintText: 'VD: Gia đình chú Bảy',
               ),
+            ),
+            const SizedBox(height: 16),
+            UiPrimaryButton(
+              label: 'Gắn khách vào giao dịch',
+              onPressed: () => Navigator.of(ctx).pop(true),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Gắn khách'),
-          ),
-        ],
       ),
     );
     final name = ctrl.text.trim();
@@ -142,6 +154,7 @@ class _OpsGiftReconciliationSectionState
 
   @override
   Widget build(BuildContext context) {
+    final ui = context.ui;
     final summaryAsync = ref.watch(opsGiftSummaryProvider(widget.weddingId));
     final giftsAsync = ref.watch(opsGiftListProvider(widget.weddingId));
     final txAsync = ref.watch(opsUnmatchedTxProvider(widget.weddingId));
@@ -152,174 +165,307 @@ class _OpsGiftReconciliationSectionState
         AsyncValueWidget<OpsGiftSummary>(
           value: summaryAsync,
           onRetry: _refresh,
-          data: (s) => Card(
-            color: AppColors.brideSoft,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+          data: (s) {
+            final pendingTotal = s.claimed + s.needsReview + s.envelopesToCount;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                UiStatGrid(
+                  stats: [
+                    (
+                      value: _shortMoney(s.totalReceived),
+                      label: 'Tổng đã nhận',
+                      valueColor: ui.emeraldSolid,
+                    ),
+                    (
+                      value: '${s.receivedCount}',
+                      label: 'Lượt mừng',
+                      valueColor: ui.textPrimary,
+                    ),
+                    (
+                      value: '$pendingTotal',
+                      label: 'Chờ đối soát',
+                      valueColor: pendingTotal > 0 ? ui.amberSolid : ui.textMuted,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ui.surfaceMuted,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: ui.divider),
+                  ),
+                  child: Row(
                     children: [
-                      const Icon(
-                        Icons.account_balance_wallet_rounded,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Text(
-                          'Tổng quan sổ quà mừng (Chủ tiệc)',
-                          style: context.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                          'Tiền mặt: ${_vnd.format(s.cashTotal)} đ · QR/CK: ${_vnd.format(s.qrTotal + s.transferTotal)} đ',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: ui.textSecondary,
+                            fontFeatures: AppUiTokens.tabularNums,
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Làm mới',
-                        icon: const Icon(Icons.refresh_rounded, size: 20),
-                        onPressed: _refresh,
+                      InkWell(
+                        onTap: _refresh,
+                        child: Icon(
+                          Icons.refresh_rounded,
+                          size: 16,
+                          color: ui.textMuted,
+                        ),
                       ),
                     ],
                   ),
-                  Text(
-                    '${_vnd.format(s.totalReceived)} đ',
-                    style: context.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${s.receivedCount} lượt đã nhận · Tiền mặt: ${_vnd.format(s.cashTotal)} đ · QR/CK: ${_vnd.format(s.qrTotal + s.transferTotal)} đ',
-                    style: context.textTheme.bodySmall,
-                  ),
-                  if (s.claimed > 0 || s.needsReview > 0 || s.envelopesToCount > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          if (s.claimed > 0)
-                            Chip(
-                              visualDensity: VisualDensity.compact,
-                              label: Text('Chờ xác nhận CK: ${s.claimed}'),
-                            ),
-                          if (s.needsReview > 0)
-                            Chip(
-                              visualDensity: VisualDensity.compact,
-                              label: Text('GD chưa khớp: ${s.needsReview}'),
-                            ),
-                          if (s.envelopesToCount > 0)
-                            Chip(
-                              visualDensity: VisualDensity.compact,
-                              label: Text('Phong bì chưa đếm: ${s.envelopesToCount}'),
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+                ),
+              ],
+            );
+          },
         ),
-        const SizedBox(height: AppSpacing.sm),
         txAsync.whenOrNull(
               data: (txs) {
                 if (txs.isEmpty) return const SizedBox.shrink();
-                return Card(
-                  color: AppColors.groomSoft,
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Giao dịch VietQR chưa khớp khách (${txs.length})',
-                          style: context.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        ...txs.take(10).map(
-                              (tx) => ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  '${_vnd.format(tx.amount)} đ · ${tx.gateway}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                return Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      UiSectionHeading(
+                        'Giao dịch VietQR chưa khớp (${txs.length})',
+                      ),
+                      const SizedBox(height: 8),
+                      UiSectionCard(
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < txs.take(10).length; i++) ...[
+                              if (i > 0) Divider(height: 1, color: ui.divider),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 11,
                                 ),
-                                subtitle: Text(tx.content),
-                                trailing: widget.canEdit
-                                    ? TextButton(
-                                        onPressed:
-                                            _busy ? null : () => _assignTx(tx),
-                                        child: const Text('Gắn khách'),
-                                      )
-                                    : null,
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${_vnd.format(txs[i].amount)} đ · ${txs[i].gateway}',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: ui.textPrimary,
+                                              fontFeatures:
+                                                  AppUiTokens.tabularNums,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            txs[i].content,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: ui.textMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (widget.canEdit) ...[
+                                      const SizedBox(width: 8),
+                                      UiPrimaryButton(
+                                        label: 'Gắn khách',
+                                        compact: true,
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _assignTx(txs[i]),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
-                            ),
-                      ],
-                    ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 );
               },
             ) ??
             const SizedBox.shrink(),
-        const SizedBox(height: AppSpacing.sm),
         giftsAsync.whenOrNull(
               data: (gifts) {
-                final pending =
-                    gifts.where((g) => g.needsConfirmation).toList();
-                if (pending.isEmpty) return const SizedBox.shrink();
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Quà mừng chờ xác nhận (${pending.length})',
-                          style: context.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                final filtered = gifts.where((g) {
+                  if (_giftFilter == 'PENDING') return g.needsConfirmation;
+                  if (_giftFilter == 'CASH') return g.method == 'CASH';
+                  if (_giftFilter == 'TRANSFER') {
+                    return g.method == 'TRANSFER' || g.method == 'QR';
+                  }
+                  if (_giftFilter == 'ITEM') return g.method == 'ITEM';
+                  return true;
+                }).toList();
+                final pendingCount =
+                    gifts.where((g) => g.needsConfirmation).length;
+
+                return Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      UiSectionHeading('Sổ quà mừng (${gifts.length})'),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            UiFilterPill(
+                              label: 'Tất cả (${gifts.length})',
+                              selected: _giftFilter == 'ALL',
+                              onTap: () => setState(() => _giftFilter = 'ALL'),
+                            ),
+                            const SizedBox(width: 6),
+                            UiFilterPill(
+                              label: 'Chờ xác nhận ($pendingCount)',
+                              selected: _giftFilter == 'PENDING',
+                              onTap: () =>
+                                  setState(() => _giftFilter = 'PENDING'),
+                            ),
+                            const SizedBox(width: 6),
+                            UiFilterPill(
+                              label: 'Tiền mặt',
+                              selected: _giftFilter == 'CASH',
+                              onTap: () => setState(() => _giftFilter = 'CASH'),
+                            ),
+                            const SizedBox(width: 6),
+                            UiFilterPill(
+                              label: 'Chuyển khoản',
+                              selected: _giftFilter == 'TRANSFER',
+                              onTap: () =>
+                                  setState(() => _giftFilter = 'TRANSFER'),
+                            ),
+                            const SizedBox(width: 6),
+                            UiFilterPill(
+                              label: 'Hiện vật',
+                              selected: _giftFilter == 'ITEM',
+                              onTap: () => setState(() => _giftFilter = 'ITEM'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: AppSpacing.xs),
-                        ...pending.take(15).map(
-                              (g) => ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  g.giverName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                      ),
+                      const SizedBox(height: 10),
+                      UiSectionCard(
+                        child: filtered.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: Center(
+                                  child: Text(
+                                    'Chưa có bản ghi quà mừng phù hợp.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: ui.textMuted,
+                                    ),
                                   ),
                                 ),
-                                subtitle: Text(
-                                  [
-                                    g.method,
-                                    if (g.amountExpected != null)
-                                      '${_vnd.format(g.amountExpected)} đ'
-                                    else if (g.itemName != null)
-                                      g.itemName!
-                                    else
-                                      'Chưa nhập số tiền',
-                                  ].join(' · '),
-                                ),
-                                trailing: widget.canEdit
-                                    ? FilledButton.tonal(
-                                        onPressed: _busy
-                                            ? null
-                                            : () => _confirmGift(g),
-                                        child: const Text('Xác nhận'),
-                                      )
-                                    : null,
+                              )
+                            : Column(
+                                children: [
+                                  for (var i = 0;
+                                      i < filtered.take(25).length;
+                                      i++) ...[
+                                    if (i > 0)
+                                      Divider(height: 1, color: ui.divider),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 11,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  filtered[i].giverName,
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w500,
+                                                    color: ui.textPrimary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  [
+                                                    filtered[i].method,
+                                                    if (filtered[i]
+                                                            .amountReceived !=
+                                                        null)
+                                                      '${_vnd.format(filtered[i].amountReceived)} đ'
+                                                    else if (filtered[i]
+                                                            .amountExpected !=
+                                                        null)
+                                                      '${_vnd.format(filtered[i].amountExpected)} đ'
+                                                    else if (filtered[i]
+                                                            .itemName !=
+                                                        null)
+                                                      filtered[i].itemName!
+                                                    else
+                                                      'Chưa nhập số tiền',
+                                                  ].join(' · '),
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: ui.textMuted,
+                                                    fontFeatures:
+                                                        AppUiTokens.tabularNums,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          if (filtered[i].needsConfirmation &&
+                                              widget.canEdit)
+                                            UiPrimaryButton(
+                                              label: 'Xác nhận',
+                                              compact: true,
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () =>
+                                                      _confirmGift(filtered[i]),
+                                            )
+                                          else
+                                            UiStatusPill(
+                                              text: filtered[i]
+                                                      .needsConfirmation
+                                                  ? 'Chờ duyệt'
+                                                  : 'Đã nhận',
+                                              background: filtered[i]
+                                                      .needsConfirmation
+                                                  ? ui.amberBg
+                                                  : ui.emeraldBg,
+                                              foreground: filtered[i]
+                                                      .needsConfirmation
+                                                  ? ui.amberText
+                                                  : ui.emeraldText,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                            ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 );
               },

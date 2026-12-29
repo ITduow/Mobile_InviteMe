@@ -54,6 +54,13 @@ abstract final class ApiEndpoints {
       '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/finalize';
   static String receptionSummary(String weddingId, String receptionId) =>
       '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/summary';
+  static String invitationResolvedPreview(
+    String weddingId,
+    String? receptionId,
+  ) =>
+      receptionId != null && receptionId.isNotEmpty
+          ? '/weddings/${Uri.encodeComponent(weddingId)}/receptions/${Uri.encodeComponent(receptionId)}/invitation-design/resolved-preview'
+          : '/weddings/${Uri.encodeComponent(weddingId)}/invitation-design/resolved-preview';
 
   // Co-host management & invitation acceptance
   static String coHosts(String weddingId) =>
@@ -125,6 +132,8 @@ abstract final class ApiEndpoints {
       '${_planningBase(weddingId, receptionId)}/guests/${Uri.encodeComponent(guestId)}/release-seats';
   static String arrivals(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/arrivals';
+  static String walkIns(String weddingId, String? receptionId) =>
+      '${_planningBase(weddingId, receptionId)}/walk-ins';
   static String admitWalkIn(
     String weddingId,
     String? receptionId,
@@ -145,6 +154,14 @@ abstract final class ApiEndpoints {
       '${_planningBase(weddingId, receptionId)}/reserve-tables/${Uri.encodeComponent(tableId)}/open';
   static String seatingPlan(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/seating-plan';
+  static String seatingArrangePreview(String weddingId, String? receptionId) =>
+      '${_planningBase(weddingId, receptionId)}/seating-plan/arrange-preview';
+  static String seatingArrangeApply(String weddingId, String? receptionId) =>
+      '${_planningBase(weddingId, receptionId)}/seating-plan/arrange-apply';
+  static String seatingGeneratePreview(String weddingId, String? receptionId) =>
+      '${_planningBase(weddingId, receptionId)}/seating-plan/generate-preview';
+  static String seatingGenerateApply(String weddingId, String? receptionId) =>
+      '${_planningBase(weddingId, receptionId)}/seating-plan/generate-apply';
   static String seatingPublication(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/seating-plan/publication';
   static String seatingPublish(String weddingId, String? receptionId) =>

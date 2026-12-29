@@ -195,6 +195,270 @@ final class SavedGuestInvitation extends Equatable {
   List<Object?> get props => [token, title, recipientName, venueName, startsAt];
 }
 
+/// Parses a CSS hex color string (`#RGB`, `#RRGGBB`, `#AARRGGBB`) into a 32-bit ARGB int.
+int? parseStudioHexArgb(String? raw) {
+  if (raw == null) return null;
+  var value = raw.trim();
+  if (value.isEmpty || value == 'transparent') return null;
+  if (value.startsWith('#')) {
+    value = value.substring(1);
+  }
+  if (value.length == 3) {
+    value = '${value[0]}${value[0]}${value[1]}${value[1]}${value[2]}${value[2]}';
+  }
+  if (value.length == 6) {
+    value = 'FF$value';
+  }
+  if (value.length != 8) return null;
+  return int.tryParse(value, radix: 16);
+}
+
+/// Resolves relative Studio image paths (e.g. `/images/template-studio/...`)
+/// against [webBaseUrl] while keeping absolute `http(s)` or `data:` URLs intact.
+String? resolveStudioImageUrl(String? raw, String webBaseUrl) {
+  if (raw == null) return null;
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  if (trimmed.startsWith('http://') ||
+      trimmed.startsWith('https://') ||
+      trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/')) {
+    final base = webBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) return trimmed;
+    return '$base$trimmed';
+  }
+  return trimmed;
+}
+
+final class StudioCover extends Equatable {
+  const StudioCover({
+    required this.enabled,
+    this.style,
+    this.opening,
+    this.background,
+    this.names,
+    this.date,
+    this.decoration,
+    this.particles,
+  });
+
+  factory StudioCover.fromJson(Map<String, dynamic> json) {
+    return StudioCover(
+      enabled: json['enabled'] == true,
+      style: json['style']?.toString(),
+      opening: json['opening']?.toString(),
+      background: json['background']?.toString(),
+      names: json['names']?.toString(),
+      date: json['date']?.toString(),
+      decoration: json['decoration']?.toString(),
+      particles: json['particles']?.toString(),
+    );
+  }
+
+  final bool enabled;
+  final String? style;
+  final String? opening;
+  final String? background;
+  final String? names;
+  final String? date;
+  final String? decoration;
+  final String? particles;
+
+  @override
+  List<Object?> get props => [
+        enabled,
+        style,
+        opening,
+        background,
+        names,
+        date,
+        decoration,
+        particles,
+      ];
+}
+
+final class StudioNode extends Equatable {
+  const StudioNode({
+    required this.id,
+    required this.type,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    this.rotation = 0,
+    this.opacity = 1,
+    this.hidden = false,
+    this.nodeProps = const <String, dynamic>{},
+  });
+
+  factory StudioNode.fromJson(String id, Map<String, dynamic> json) {
+    final typeMap = json['type'] is Map<String, dynamic>
+        ? json['type'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final resolvedType =
+        (typeMap['resolvedName'] ?? json['resolvedName'] ?? 'StudioUnknown')
+            .toString();
+    final rawProps = json['props'] is Map<String, dynamic>
+        ? json['props'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+
+    return StudioNode(
+      id: id,
+      type: resolvedType,
+      x: (rawProps['x'] as num?)?.toDouble() ?? 0,
+      y: (rawProps['y'] as num?)?.toDouble() ?? 0,
+      width: (rawProps['width'] as num?)?.toDouble() ?? 0,
+      height: (rawProps['height'] as num?)?.toDouble() ?? 0,
+      rotation: (rawProps['rotation'] as num?)?.toDouble() ?? 0,
+      opacity: ((rawProps['opacity'] as num?)?.toDouble() ?? 1).clamp(0.0, 1.0),
+      hidden: json['hidden'] == true,
+      nodeProps: Map<String, dynamic>.unmodifiable(rawProps),
+    );
+  }
+
+  final String id;
+  final String type;
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+  final double rotation;
+  final double opacity;
+  final bool hidden;
+  final Map<String, dynamic> nodeProps;
+
+  String get text => (nodeProps['text'] ?? '').toString();
+  String? get title => nodeProps['title']?.toString();
+  String? get color => nodeProps['color']?.toString();
+  String? get background => nodeProps['background']?.toString();
+  String? get accent => nodeProps['accent']?.toString();
+  String? get borderColor => nodeProps['borderColor']?.toString();
+  double get borderWidth => (nodeProps['borderWidth'] as num?)?.toDouble() ?? 0;
+  double get borderRadius => (nodeProps['borderRadius'] as num?)?.toDouble() ?? 0;
+  double get fontSize => (nodeProps['fontSize'] as num?)?.toDouble() ?? 16;
+  String? get fontFamily => nodeProps['fontFamily']?.toString();
+  String? get fontWeight => nodeProps['fontWeight']?.toString();
+  String? get fontStyle => nodeProps['fontStyle']?.toString();
+  double get lineHeight => (nodeProps['lineHeight'] as num?)?.toDouble() ?? 1.25;
+  double get letterSpacing => (nodeProps['letterSpacing'] as num?)?.toDouble() ?? 0;
+  String get textAlign => (nodeProps['textAlign'] ?? 'center').toString();
+  String? get src => nodeProps['src']?.toString();
+  String get objectFit => (nodeProps['objectFit'] ?? 'cover').toString();
+  String? get action => nodeProps['action']?.toString();
+  String? get address => nodeProps['address']?.toString();
+  String? get eventDate => nodeProps['eventDate']?.toString();
+  String? get eventTime => nodeProps['eventTime']?.toString();
+  String? get timezone => nodeProps['timezone']?.toString();
+  List<String> get images {
+    final raw = nodeProps['images'];
+    if (raw is! List) return const <String>[];
+    return raw
+        .map((e) => e?.toString().trim() ?? '')
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+
+  @override
+  List<Object?> get props => [id, type, x, y, width, height, rotation, opacity, hidden];
+}
+
+final class StudioDocument extends Equatable {
+  const StudioDocument({
+    required this.width,
+    required this.height,
+    required this.background,
+    required this.nodes,
+    this.templateId,
+    this.schemaVersion = 1,
+    this.cover,
+    this.rawJson,
+  });
+
+  static StudioDocument? tryFromJson(Object? raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final rawNodes = raw['nodes'];
+    if (rawNodes is! Map<String, dynamic> || rawNodes.isEmpty) return null;
+
+    final root = rawNodes['ROOT'] is Map<String, dynamic>
+        ? rawNodes['ROOT'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final rootProps = root['props'] is Map<String, dynamic>
+        ? root['props'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+
+    final orderedIds = <String>[];
+    if (root['nodes'] is List) {
+      for (final item in root['nodes'] as List) {
+        final id = item?.toString();
+        if (id != null && id.isNotEmpty && rawNodes[id] is Map<String, dynamic>) {
+          orderedIds.add(id);
+        }
+      }
+    }
+    if (orderedIds.isEmpty) {
+      for (final entry in rawNodes.entries) {
+        if (entry.key != 'ROOT' && entry.value is Map<String, dynamic>) {
+          orderedIds.add(entry.key);
+        }
+      }
+    }
+
+    final parsedNodes = <StudioNode>[];
+    for (final id in orderedIds) {
+      final nodeJson = rawNodes[id];
+      if (nodeJson is Map<String, dynamic>) {
+        final node = StudioNode.fromJson(id, nodeJson);
+        if (!node.hidden) {
+          parsedNodes.add(node);
+        }
+      }
+    }
+
+    final rawCover = rootProps['cover'];
+    final cover = rawCover is Map<String, dynamic>
+        ? StudioCover.fromJson(rawCover)
+        : null;
+
+    final width = ((rootProps['width'] as num?)?.toDouble() ?? 480).clamp(240.0, 2000.0);
+    final height = ((rootProps['height'] as num?)?.toDouble() ?? 1200).clamp(320.0, 20000.0);
+
+    return StudioDocument(
+      templateId: raw['templateId']?.toString(),
+      schemaVersion: (raw['schemaVersion'] as num?)?.toInt() ?? 1,
+      width: width,
+      height: height,
+      background: (rootProps['background'] ?? '#fffbf6').toString(),
+      cover: cover,
+      nodes: parsedNodes,
+      rawJson: raw,
+    );
+  }
+
+  final String? templateId;
+  final int schemaVersion;
+  final double width;
+  final double height;
+  final String background;
+  final StudioCover? cover;
+  final List<StudioNode> nodes;
+  final Map<String, dynamic>? rawJson;
+
+  bool get hasRenderableContent => nodes.isNotEmpty;
+
+  @override
+  List<Object?> get props => [
+        templateId,
+        schemaVersion,
+        width,
+        height,
+        background,
+        cover,
+        nodes,
+      ];
+}
+
 final class GuestInvitationDetail extends Equatable {
   const GuestInvitationDetail({
     required this.token,
@@ -208,12 +472,19 @@ final class GuestInvitationDetail extends Equatable {
     this.startsAt,
     this.receptionName,
     this.mapUrl,
+    this.rsvpDeadline,
+    this.coupleNames,
+    this.brandingBadge = false,
+    this.document,
   });
 
   factory GuestInvitationDetail.fromJson(
     String token,
     Map<String, dynamic> json,
   ) {
+    final binding = json['bindingContext'] is Map<String, dynamic>
+        ? json['bindingContext'] as Map<String, dynamic>
+        : const <String, dynamic>{};
     final wedding = json['wedding'] is Map<String, dynamic>
         ? json['wedding'] as Map<String, dynamic>
         : const <String, dynamic>{};
@@ -224,33 +495,93 @@ final class GuestInvitationDetail extends Equatable {
         ? json['reception'] as Map<String, dynamic>
         : const <String, dynamic>{};
 
+    String? firstNonEmpty(List<Object?> candidates) {
+      for (final c in candidates) {
+        final s = c?.toString().trim();
+        if (s != null && s.isNotEmpty) return s;
+      }
+      return null;
+    }
+
+    final coupleNames = firstNonEmpty([
+      json['coupleNames'],
+      binding['coupleNames'],
+    ]);
+    final weddingTitle = firstNonEmpty([
+          json['weddingTitle'],
+          coupleNames,
+          binding['invitationTitle'],
+          wedding['title'],
+          json['title'],
+        ]) ??
+        'Thiệp mời đám cưới';
+    final recipientName = firstNonEmpty([
+          json['recipientName'],
+          binding['recipientName'],
+          json['recipientLabel'],
+          binding['recipientLabel'],
+          guest['recipientName'],
+          guest['fullName'],
+        ]) ??
+        'Quý khách';
+    final honorific = firstNonEmpty([
+      json['honorific'],
+      binding['honorific'],
+      guest['honorific'],
+    ]);
+
     return GuestInvitationDetail(
       token: token,
-      weddingTitle: (json['weddingTitle'] ??
-              wedding['title'] ??
-              json['title'] ??
-              'Thiệp mời đám cưới')
-          .toString(),
-      recipientName: (json['recipientName'] ??
-              guest['recipientName'] ??
-              guest['fullName'] ??
-              'Quý khách')
-          .toString(),
-      weddingSlug:
-          (json['weddingSlug'] ?? wedding['slug'] ?? json['slug']) as String?,
-      honorific: (json['honorific'] ?? guest['honorific']) as String?,
-      greeting: (json['greeting'] ?? json['openingMessage']) as String?,
-      venueName: (json['venueName'] ??
-          reception['venueName'] ??
-          wedding['venueName']) as String?,
-      venueAddress: (json['venueAddress'] ??
-          reception['venueAddress'] ??
-          wedding['venueAddress']) as String?,
-      startsAt: (json['startsAt'] ??
-          reception['startsAt'] ??
-          wedding['mainEventAt']) as String?,
-      receptionName: (json['receptionName'] ?? reception['name']) as String?,
-      mapUrl: (json['mapUrl'] ?? reception['mapUrl']) as String?,
+      weddingTitle: weddingTitle,
+      recipientName: recipientName,
+      weddingSlug: firstNonEmpty([
+        json['weddingSlug'],
+        wedding['slug'],
+        json['slug'],
+      ]),
+      honorific: honorific,
+      greeting: firstNonEmpty([
+        json['greeting'],
+        json['openingMessage'],
+        binding['wordingContent'],
+        json['content'],
+      ]),
+      venueName: firstNonEmpty([
+        json['venueName'],
+        binding['venueName'],
+        reception['venueName'],
+        wedding['venueName'],
+      ]),
+      venueAddress: firstNonEmpty([
+        json['venueAddress'],
+        binding['venueAddress'],
+        reception['venueAddress'],
+        wedding['venueAddress'],
+      ]),
+      startsAt: firstNonEmpty([
+        json['startsAt'],
+        binding['startsAt'],
+        reception['startsAt'],
+        wedding['mainEventAt'],
+      ]),
+      receptionName: firstNonEmpty([
+        json['receptionName'],
+        binding['receptionName'],
+        binding['invitationTitle'],
+        reception['name'],
+      ]),
+      mapUrl: firstNonEmpty([
+        json['mapUrl'],
+        binding['mapUrl'],
+        reception['mapUrl'],
+      ]),
+      rsvpDeadline: firstNonEmpty([
+        json['rsvpDeadline'],
+        binding['rsvpDeadline'],
+      ]),
+      coupleNames: coupleNames,
+      brandingBadge: json['brandingBadge'] == true,
+      document: StudioDocument.tryFromJson(json['document']),
     );
   }
 
@@ -265,6 +596,10 @@ final class GuestInvitationDetail extends Equatable {
   final String? startsAt;
   final String? receptionName;
   final String? mapUrl;
+  final String? rsvpDeadline;
+  final String? coupleNames;
+  final bool brandingBadge;
+  final StudioDocument? document;
 
   Map<String, dynamic> toJson() => {
         'weddingTitle': weddingTitle,
@@ -277,11 +612,21 @@ final class GuestInvitationDetail extends Equatable {
         'startsAt': startsAt,
         'receptionName': receptionName,
         'mapUrl': mapUrl,
+        'rsvpDeadline': rsvpDeadline,
+        'coupleNames': coupleNames,
+        'brandingBadge': brandingBadge,
+        if (document?.rawJson != null) 'document': document!.rawJson,
       };
 
-  String get addressedName => honorific != null && honorific!.trim().isNotEmpty
-      ? '${honorific!.trim()} $recipientName'
-      : recipientName;
+  String get addressedName {
+    final trimmedHonorific = honorific?.trim() ?? '';
+    final trimmedName = recipientName.trim();
+    if (trimmedHonorific.isEmpty) return trimmedName;
+    if (trimmedName.toLowerCase().startsWith('${trimmedHonorific.toLowerCase()} ')) {
+      return trimmedName;
+    }
+    return '$trimmedHonorific $trimmedName';
+  }
 
   @override
   List<Object?> get props => [
@@ -290,8 +635,16 @@ final class GuestInvitationDetail extends Equatable {
         recipientName,
         weddingSlug,
         honorific,
+        greeting,
         venueName,
+        venueAddress,
         startsAt,
+        receptionName,
+        mapUrl,
+        rsvpDeadline,
+        coupleNames,
+        brandingBadge,
+        document,
       ];
 }
 
@@ -718,6 +1071,60 @@ final class GuestMapTable extends Equatable {
       ];
 }
 
+final class GuestMapObject extends Equatable {
+  const GuestMapObject({
+    required this.id,
+    required this.type,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+  });
+
+  factory GuestMapObject.fromJson(Map<String, dynamic> json) {
+    final type = (json['type'] ?? 'entrance').toString();
+    final rawW = (json['width'] as num?)?.toDouble();
+    final rawH = (json['height'] as num?)?.toDouble();
+    final dims = guestMapObjectDimensions(type, rawW, rawH);
+    return GuestMapObject(
+      id: (json['id'] ?? '').toString(),
+      type: type,
+      x: (json['x'] as num?)?.toDouble() ?? 0,
+      y: (json['y'] as num?)?.toDouble() ?? 0,
+      width: dims.width,
+      height: dims.height,
+    );
+  }
+
+  final String id;
+  final String type;
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+
+  @override
+  List<Object?> get props => [id, type, x, y, width, height];
+}
+
+({double width, double height}) guestMapObjectDimensions(
+  String type, [
+  double? width,
+  double? height,
+]) {
+  if (width != null && height != null && width > 0 && height > 0) {
+    return (width: width, height: height);
+  }
+  return switch (type) {
+    'stage' => (width: 250, height: 112),
+    'danceFloor' => (width: 240, height: 150),
+    'aisle' => (width: 88, height: 340),
+    'giftTable' => (width: 164, height: 68),
+    'entrance' => (width: 164, height: 56),
+    _ => (width: 140, height: 64),
+  };
+}
+
 final class GuestMapRect extends Equatable {
   const GuestMapRect({
     required this.x,
@@ -745,10 +1152,13 @@ final class GuestMapReception extends Equatable {
     this.startsAt,
     required this.seats,
     required this.tables,
+    this.splitZones = true,
     this.brideTablesPerRow = 2,
     this.groomTablesPerRow = 2,
     this.receptionMode,
     this.stage,
+    this.zones = const [],
+    this.objects = const [],
   });
 
   factory GuestMapReception.fromJson(Map<String, dynamic> json) {
@@ -758,13 +1168,46 @@ final class GuestMapReception extends Equatable {
     final rawStage = layout['stage'];
     GuestMapRect? stage;
     if (rawStage is Map<String, dynamic>) {
+      final rawW = (rawStage['width'] as num?)?.toDouble();
+      final rawH = (rawStage['height'] as num?)?.toDouble();
       stage = GuestMapRect(
         x: (rawStage['x'] as num?)?.toDouble() ?? 0,
         y: (rawStage['y'] as num?)?.toDouble() ?? 48,
-        width: (rawStage['width'] as num?)?.toDouble() ?? 250,
-        height: (rawStage['height'] as num?)?.toDouble() ?? 112,
+        width: rawW != null && rawW > 0 ? rawW : 250,
+        height: rawH != null && rawH > 0 ? rawH : 112,
       );
     }
+
+    final parsedZones = <GuestMapRect>[];
+    final rawZones = layout['zones'];
+    if (rawZones is Map<String, dynamic>) {
+      for (final entry in rawZones.entries) {
+        final v = entry.value;
+        if (v is Map<String, dynamic>) {
+          final w = (v['width'] as num?)?.toDouble() ?? 0;
+          final h = (v['height'] as num?)?.toDouble() ?? 0;
+          if (w > 0 && h > 0) {
+            parsedZones.add(
+              GuestMapRect(
+                x: (v['x'] as num?)?.toDouble() ?? 0,
+                y: (v['y'] as num?)?.toDouble() ?? 0,
+                width: w,
+                height: h,
+                label: entry.key,
+              ),
+            );
+          }
+        }
+      }
+    }
+
+    final rawObjects = layout['objects'] is List
+        ? layout['objects'] as List
+        : const <dynamic>[];
+    final parsedObjects = rawObjects
+        .whereType<Map<String, dynamic>>()
+        .map(GuestMapObject.fromJson)
+        .toList();
 
     final rawSeats =
         json['seats'] is List ? json['seats'] as List : const <dynamic>[];
@@ -784,12 +1227,15 @@ final class GuestMapReception extends Equatable {
           .whereType<Map<String, dynamic>>()
           .map(GuestMapTable.fromJson)
           .toList(),
+      splitZones: layout['splitZones'] != false,
       brideTablesPerRow:
           (layout['brideTablesPerRow'] as num?)?.toInt().clamp(1, 4) ?? 2,
       groomTablesPerRow:
           (layout['groomTablesPerRow'] as num?)?.toInt().clamp(1, 4) ?? 2,
       receptionMode: layout['receptionMode'] as String?,
       stage: stage,
+      zones: parsedZones,
+      objects: parsedObjects,
     );
   }
 
@@ -799,14 +1245,30 @@ final class GuestMapReception extends Equatable {
   final String? startsAt;
   final List<GuestMapSeatAssignment> seats;
   final List<GuestMapTable> tables;
+  final bool splitZones;
   final int brideTablesPerRow;
   final int groomTablesPerRow;
   final String? receptionMode;
   final GuestMapRect? stage;
+  final List<GuestMapRect> zones;
+  final List<GuestMapObject> objects;
 
   @override
-  List<Object?> get props =>
-      [receptionId, receptionName, seats, tables, receptionMode];
+  List<Object?> get props => [
+        receptionId,
+        receptionName,
+        venueName,
+        startsAt,
+        seats,
+        tables,
+        splitZones,
+        brideTablesPerRow,
+        groomTablesPerRow,
+        receptionMode,
+        stage,
+        zones,
+        objects,
+      ];
 }
 
 final class GuestSeatingMapResponse extends Equatable {
@@ -873,6 +1335,7 @@ final class GuestFloorScene {
     required this.stage,
     required this.zones,
     required this.aisle,
+    required this.objects,
     required this.minX,
     required this.minY,
     required this.width,
@@ -883,13 +1346,14 @@ final class GuestFloorScene {
   final GuestMapRect stage;
   final List<GuestMapRect> zones;
   final GuestMapRect? aisle;
+  final List<GuestMapObject> objects;
   final double minX;
   final double minY;
   final double width;
   final double height;
 }
 
-/// 1:1 parity with Web SeatingCanvas & guest-seating-map.ts
+/// 1:1 parity with Web `SeatingCanvas` & `guest-seating-map.ts`
 /// (`234x234` cell, `270` spacing, `202` top offset, `128` aisle width).
 GuestFloorScene computeGuestFloorScene(GuestMapReception reception) {
   const double tableSize = 234;
@@ -946,8 +1410,25 @@ GuestFloorScene computeGuestFloorScene(GuestMapReception reception) {
     );
   }).toList();
 
-  final zones = <GuestMapRect>[];
+  // Avoid rendering a duplicate stage if layout.stage is absent and objects already include a stage.
+  GuestMapObject? embeddedStage;
+  if (reception.stage == null) {
+    for (final obj in reception.objects) {
+      if (obj.type == 'stage') {
+        embeddedStage = obj;
+        break;
+      }
+    }
+  }
+  final objects = embeddedStage != null
+      ? reception.objects.where((o) => o.id != embeddedStage!.id).toList()
+      : List<GuestMapObject>.from(reception.objects);
+
+  // Explicit zones first; otherwise auto-derive Bride/Groom zones & central aisle in JOINT mode
+  // ONLY when Bride & Groom clusters are separated (exact parity with Web guest-seating-map.ts).
+  final zones = List<GuestMapRect>.from(reception.zones);
   GuestMapRect? aisle;
+  final hasExplicitAisle = objects.any((o) => o.type == 'aisle');
 
   if (!single && positioned.isNotEmpty) {
     GuestMapRect? boxFor(List<PositionedGuestTable> group, String side) {
@@ -969,11 +1450,19 @@ GuestFloorScene computeGuestFloorScene(GuestMapReception reception) {
         boxFor(positioned.where((t) => t.table.side == 'BRIDE').toList(), 'BRIDE');
     final groomZone =
         boxFor(positioned.where((t) => t.table.side == 'GROOM').toList(), 'GROOM');
+    final separated = brideZone != null && groomZone != null
+        ? groomZone.x > brideZone.x + brideZone.width - 16
+        : true;
 
-    if (brideZone != null &&
+    if (zones.isEmpty && separated) {
+      if (brideZone != null) zones.add(brideZone);
+      if (groomZone != null) zones.add(groomZone);
+    }
+
+    if (!hasExplicitAisle &&
+        brideZone != null &&
         groomZone != null &&
-        groomZone.x > brideZone.x + brideZone.width - 16) {
-      zones.addAll([brideZone, groomZone]);
+        groomZone.x > brideZone.x + brideZone.width) {
       final gapLeft = brideZone.x + brideZone.width;
       final gapWidth = groomZone.x - gapLeft;
       if (gapWidth >= 32) {
@@ -991,9 +1480,6 @@ GuestFloorScene computeGuestFloorScene(GuestMapReception reception) {
           label: 'AISLE',
         );
       }
-    } else {
-      if (brideZone != null) zones.add(brideZone);
-      if (groomZone != null) zones.add(groomZone);
     }
   }
 
@@ -1018,17 +1504,38 @@ GuestFloorScene computeGuestFloorScene(GuestMapReception reception) {
   if (aisle != null) {
     addBox(aisle.x, aisle.y, aisle.width, aisle.height);
   }
+  for (final obj in objects) {
+    addBox(obj.x, obj.y, obj.width, obj.height);
+  }
 
   final centerX = lefts.isNotEmpty
       ? (lefts.reduce(math.min) + rights.reduce(math.max)) / 2
       : defaultCenter;
-  final stage = reception.stage ??
-      GuestMapRect(
-        x: centerX - 125,
-        y: 48,
-        width: 250,
-        height: 112,
-      );
+  final stageCenterX =
+      aisle != null ? (aisle.x + aisle.width / 2) : centerX;
+  final minContentTop =
+      tops.isNotEmpty ? tops.reduce(math.min) : topOffset - 44;
+
+  final GuestMapRect stage;
+  if (reception.stage != null) {
+    // Respect exact host-positioned stage coordinates 1:1 (never teleport!).
+    stage = reception.stage!;
+  } else if (embeddedStage != null) {
+    stage = GuestMapRect(
+      x: embeddedStage.x,
+      y: embeddedStage.y,
+      width: embeddedStage.width,
+      height: embeddedStage.height,
+      label: 'STAGE',
+    );
+  } else {
+    stage = GuestMapRect(
+      x: stageCenterX - 125,
+      y: math.min(20.0, minContentTop - 112 - 28),
+      width: 250,
+      height: 112,
+    );
+  }
   addBox(stage.x, stage.y, stage.width, stage.height);
 
   final minX = (lefts.isNotEmpty ? lefts.reduce(math.min) : 0.0) - padding;
@@ -1041,11 +1548,43 @@ GuestFloorScene computeGuestFloorScene(GuestMapReception reception) {
     stage: stage,
     zones: zones,
     aisle: aisle,
+    objects: objects,
     minX: minX,
     minY: minY,
     width: math.max(480, maxX - minX),
     height: math.max(380, maxY - minY),
   );
+}
+
+/// Generates a concise Vietnamese wayfinding hint matching Web `buildTableWayfindingHint`.
+String buildGuestTableWayfindingHint(
+  PositionedGuestTable item,
+  GuestFloorScene scene,
+) {
+  final parts = <String>[item.table.name];
+  if (item.table.side == 'GROOM') {
+    parts.add('Khu Nhà trai');
+  } else if (item.table.side == 'BRIDE') {
+    parts.add('Khu Nhà gái');
+  }
+  if (item.table.row != null && item.table.row! >= 1) {
+    parts.add('Hàng ${item.table.row} tính từ sân khấu');
+  } else if (scene.tables.length > 1) {
+    final stageCenterY = scene.stage.y + scene.stage.height / 2;
+    final ys = scene.tables.map((t) => t.cy).toList();
+    final minY = ys.reduce(math.min);
+    final maxY = ys.reduce(math.max);
+    final span = math.max(1.0, maxY - minY);
+    final relative = (item.cy - stageCenterY).abs() / span;
+    if (relative <= 0.35) {
+      parts.add('Gần sân khấu');
+    } else if (relative >= 0.72) {
+      parts.add('Gần lối vào sảnh');
+    } else {
+      parts.add('Khu vực giữa sảnh');
+    }
+  }
+  return parts.join(' · ');
 }
 
 /// 1:1 parity with Web `seatPositionsForShape` & `tableSeatPoint`.

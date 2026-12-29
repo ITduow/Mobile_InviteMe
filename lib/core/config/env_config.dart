@@ -7,6 +7,7 @@ class EnvConfig extends Equatable {
   const EnvConfig({
     required this.flavor,
     required this.apiBaseUrl,
+    this.webBaseUrl = '',
     required this.connectTimeout,
     required this.receiveTimeout,
     required this.enableNetworkLogs,
@@ -17,6 +18,10 @@ class EnvConfig extends Equatable {
     const rawBaseUrl = String.fromEnvironment(
       'API_BASE_URL',
       defaultValue: 'https://api-dev.inviteme.example.com/api',
+    );
+    const rawWebUrl = String.fromEnvironment(
+      'WEB_BASE_URL',
+      defaultValue: 'http://127.0.0.1:5555',
     );
     const connectTimeoutMs = int.fromEnvironment(
       'CONNECT_TIMEOUT_MS',
@@ -38,6 +43,7 @@ class EnvConfig extends Equatable {
     return EnvConfig(
       flavor: flavor,
       apiBaseUrl: rawBaseUrl,
+      webBaseUrl: rawWebUrl,
       connectTimeout: const Duration(milliseconds: connectTimeoutMs),
       receiveTimeout: const Duration(milliseconds: receiveTimeoutMs),
       enableNetworkLogs: flavor.isProd ? false : enableLogs,
@@ -47,6 +53,7 @@ class EnvConfig extends Equatable {
 
   final AppFlavor flavor;
   final String apiBaseUrl;
+  final String webBaseUrl;
   final Duration connectTimeout;
   final Duration receiveTimeout;
   final bool enableNetworkLogs;
@@ -56,6 +63,7 @@ class EnvConfig extends Equatable {
   List<Object?> get props => [
         flavor,
         apiBaseUrl,
+        webBaseUrl,
         connectTimeout,
         receiveTimeout,
         enableNetworkLogs,
@@ -69,3 +77,16 @@ final envConfigProvider = Provider<EnvConfig>(
     'envConfigProvider must be overridden in bootstrap().',
   ),
 );
+
+/// Safely resolves the Studio web asset origin for rendering relative
+/// `/images/template-studio/*` URLs, with a graceful fallback in isolated tests.
+final studioWebBaseUrlProvider = Provider<String>((ref) {
+  try {
+    return ref.watch(envConfigProvider).webBaseUrl;
+  } catch (_) {
+    return const String.fromEnvironment(
+      'WEB_BASE_URL',
+      defaultValue: 'http://127.0.0.1:5555',
+    );
+  }
+});

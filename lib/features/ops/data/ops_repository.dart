@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/error/error_mapper.dart';
 import '../../../core/offline/offline_queue_service.dart';
+import '../../guest/domain/entities/guest_models.dart';
 import '../domain/ops_models.dart';
 
 final class OpsRepository {
@@ -124,6 +125,8 @@ final class OpsRepository {
     required int expectedVersion,
     required List<String> placeIds,
     required String tableId,
+    int? seatNumber,
+    List<String>? releasePlaceIds,
   }) async {
     try {
       final response = await _dio.patch<Object?>(
@@ -133,9 +136,91 @@ final class OpsRepository {
           'action': 'MOVE_PLACES',
           'placeIds': placeIds,
           'tableId': tableId,
+          if (seatNumber != null && seatNumber > 0) 'seatNumber': seatNumber,
+          if (releasePlaceIds != null && releasePlaceIds.isNotEmpty)
+            'releasePlaceIds': releasePlaceIds,
         },
       );
       return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingPlan> unassignPlaces({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    required List<String> placeIds,
+  }) async {
+    try {
+      final response = await _dio.patch<Object?>(
+        ApiEndpoints.seatingPlan(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'action': 'MOVE_PLACES',
+          'placeIds': placeIds,
+        },
+      );
+      return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<void> releaseGuestSeats({
+    required String weddingId,
+    String? receptionId,
+    required String guestId,
+    required List<String> placeIds,
+  }) async {
+    try {
+      await _dio.post<Object?>(
+        ApiEndpoints.releaseGuestSeats(weddingId, receptionId, guestId),
+        data: {'placeIds': placeIds},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsWalkInResult> addWalkInOrCompanion({
+    required String weddingId,
+    String? receptionId,
+    String? guestId,
+    String? recipientName,
+    required int people,
+    List<String>? names,
+    bool confirmDifferentPerson = false,
+    String? idempotencyKey,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.walkIns(weddingId, receptionId),
+        data: {
+          if (guestId != null && guestId.isNotEmpty) 'guestId': guestId,
+          if (recipientName != null && recipientName.trim().isNotEmpty)
+            'recipientName': recipientName.trim(),
+          'people': people,
+          if (names != null && names.isNotEmpty) 'names': names,
+          'confirmDifferentPerson': confirmDifferentPerson,
+        },
+        options: Options(
+          headers: {
+            'Idempotency-Key': idempotencyKey ??
+                'mobile_walkin_${DateTime.now().millisecondsSinceEpoch}',
+          },
+        ),
+      );
+      return OpsWalkInResult.fromJson(
         response.data is Map<String, dynamic>
             ? response.data as Map<String, dynamic>
             : const <String, dynamic>{},
@@ -265,6 +350,85 @@ final class OpsRepository {
     }
   }
 
+  Future<OpsSeatingPlan> createTable({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    required String name,
+    required int capacity,
+    String? side,
+  }) async {
+    try {
+      final normalizedSide = side?.trim().toUpperCase();
+      final response = await _dio.patch<Object?>(
+        ApiEndpoints.seatingPlan(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'action': 'CREATE_TABLE',
+          'name': name.trim(),
+          'capacity': capacity.clamp(1, 20),
+          if (normalizedSide == 'BRIDE' || normalizedSide == 'GROOM')
+            'side': normalizedSide,
+        },
+      );
+      return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingPlan> updateTable({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    required String tableId,
+    required String name,
+    required int capacity,
+    String? side,
+  }) async {
+    try {
+      final normalizedSide = side?.trim().toUpperCase();
+      final response = await _dio.patch<Object?>(
+        ApiEndpoints.seatingPlan(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'action': 'UPDATE_TABLE',
+          'tableId': tableId,
+          'name': name.trim(),
+          'capacity': capacity.clamp(1, 20),
+          'side': (normalizedSide == 'BRIDE' || normalizedSide == 'GROOM')
+              ? normalizedSide
+              : 'UNSPECIFIED',
+        },
+      );
+      return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingPlan> deleteTable({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    required String tableId,
+  }) {
+    return deleteEmptyReserveTable(
+      weddingId: weddingId,
+      receptionId: receptionId,
+      expectedVersion: expectedVersion,
+      tableId: tableId,
+    );
+  }
+
   Future<OpsSeatingPlan> deleteEmptyReserveTable({
     required String weddingId,
     String? receptionId,
@@ -278,6 +442,197 @@ final class OpsRepository {
           'expectedVersion': expectedVersion,
           'action': 'DELETE_TABLE',
           'tableId': tableId,
+        },
+      );
+      return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingPlan> updateCanvasLayout({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    required Map<String, ({double x, double y, String shape})> tables,
+    OpsCanvasPoint? stage,
+    List<OpsCanvasObject> objects = const [],
+    String? receptionMode,
+  }) async {
+    try {
+      final tablesPayload = <String, dynamic>{
+        for (final entry in tables.entries)
+          entry.key: {
+            'x': entry.value.x,
+            'y': entry.value.y,
+            'outsideZone': false,
+            'side': null,
+            'shape': const {'round', 'twoSided', 'fourSided'}
+                    .contains(entry.value.shape)
+                ? entry.value.shape
+                : 'round',
+          },
+      };
+      final response = await _dio.patch<Object?>(
+        ApiEndpoints.seatingPlan(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'action': 'UPDATE_CANVAS_LAYOUT',
+          'canvasLayout': {
+            'splitZones': false,
+            'tables': tablesPayload,
+            'zones': const <String, dynamic>{},
+            'stage': stage?.toJson(),
+            'objects': objects.map((o) => o.toJson()).toList(),
+            if (receptionMode == 'JOINT' ||
+                receptionMode == 'BRIDE' ||
+                receptionMode == 'GROOM')
+              'receptionMode': receptionMode,
+          },
+        },
+      );
+      return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingPlan> setReserveTables({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    required int tableCount,
+    required int capacity,
+  }) async {
+    try {
+      final validCap = const [8, 10, 12].contains(capacity) ? capacity : 10;
+      final response = await _dio.patch<Object?>(
+        ApiEndpoints.seatingPlan(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'action': 'SET_RESERVE_TABLES',
+          'tableCount': tableCount.clamp(0, 100),
+          'capacity': validCap,
+        },
+      );
+      return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsArrangePreview> previewArrangeSeating({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    bool allowCrossGroupFill = false,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.seatingArrangePreview(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'allowCrossGroupFill': allowCrossGroupFill,
+        },
+      );
+      return OpsArrangePreview.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingPlan> applyArrangeSeating({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    required String sourceFingerprint,
+    required String algorithmVersion,
+    bool allowCrossGroupFill = false,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.seatingArrangeApply(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'sourceFingerprint': sourceFingerprint,
+          'algorithmVersion': algorithmVersion,
+          'allowCrossGroupFill': allowCrossGroupFill,
+        },
+      );
+      return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsGeneratePreview> previewGenerateSeating({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    int tableCapacity = 10,
+    String receptionMode = 'JOINT',
+    bool excludeDeclined = true,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.seatingGeneratePreview(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'tableCapacity': tableCapacity.clamp(1, 20),
+          'receptionMode': receptionMode,
+          'excludeDeclined': excludeDeclined,
+        },
+      );
+      return OpsGeneratePreview.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingPlan> applyGenerateSeating({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    required String sourceFingerprint,
+    required String algorithmVersion,
+    int tableCapacity = 10,
+    String receptionMode = 'JOINT',
+    bool excludeDeclined = true,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.seatingGenerateApply(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'tableCapacity': tableCapacity.clamp(1, 20),
+          'sourceFingerprint': sourceFingerprint,
+          'algorithmVersion': algorithmVersion,
+          'receptionMode': receptionMode,
+          'excludeDeclined': excludeDeclined,
         },
       );
       return OpsSeatingPlan.fromJson(
@@ -819,6 +1174,24 @@ final class OpsRepository {
     }
   }
 
+  Future<bool> getSeatingPublished({
+    required String weddingId,
+    String? receptionId,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.seatingPublication(weddingId, receptionId),
+      );
+      final data = response.data;
+      if (data is Map<String, dynamic>) {
+        return data['published'] == true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> setSeatingPublished({
     required String weddingId,
     String? receptionId,
@@ -831,6 +1204,23 @@ final class OpsRepository {
       } else {
         await _dio.delete<Object?>(path);
       }
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<GuestInvitationDetail> getResolvedInvitationPreview({
+    required String weddingId,
+    String? receptionId,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.invitationResolvedPreview(weddingId, receptionId),
+      );
+      final data = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : const <String, dynamic>{};
+      return GuestInvitationDetail.fromJson('host-preview', data);
     } catch (error) {
       throw ErrorMapper.map(error);
     }

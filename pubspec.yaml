@@ -30,3 +30,18 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+  fonts:
+    - family: EBGaramond
+      fonts:
+        - asset: assets/fonts/EBGaramond-Latin-Regular.ttf
+        - asset: assets/fonts/EBGaramond-Latin-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/EBGaramond-Latin-Italic.ttf
+          style: italic
+    - family: EBGaramondVi
+      fonts:
+        - asset: assets/fonts/EBGaramond-Vi-Regular.ttf
+        - asset: assets/fonts/EBGaramond-Vi-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/EBGaramond-Vi-Italic.ttf
+          style: italic

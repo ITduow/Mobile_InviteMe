@@ -146,5 +146,17 @@ void main() {
       expect(storage.accessToken, isNull);
       expect(storage.refreshToken, isNull);
     });
+
+    test('WebLocalTokenStorageService saves, reads, and clears tokens without WebCrypto',
+        () async {
+      final webStorage = WebLocalTokenStorageService(null);
+      expect(await webStorage.getAccessToken(), isNull);
+      await webStorage.saveTokens(accessToken: 'a1', refreshToken: 'r1');
+      expect(await webStorage.getAccessToken(), 'a1');
+      expect(await webStorage.getRefreshToken(), 'r1');
+      await webStorage.clearTokens();
+      expect(await webStorage.getAccessToken(), isNull);
+      expect(await webStorage.getRefreshToken(), isNull);
+    });
   });
 }
