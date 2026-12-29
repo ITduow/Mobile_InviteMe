@@ -1,8 +1,31 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_ui_tokens.dart';
 
-/// Unified minimalist Sticky Header (1-tier, iOS-first).
+/// Editorial serif typography helper using bundled SIL OFL `EBGaramond`.
+TextStyle editorialTextStyle(
+  BuildContext context, {
+  double fontSize = 22,
+  FontWeight fontWeight = FontWeight.w600,
+  FontStyle fontStyle = FontStyle.normal,
+  Color? color,
+  double? height,
+  double letterSpacing = -0.2,
+}) {
+  return TextStyle(
+    fontFamily: AppUiTokens.editorialFont,
+    fontFamilyFallback: AppUiTokens.editorialFontFallback,
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    fontStyle: fontStyle,
+    color: color ?? context.ui.textPrimary,
+    height: height,
+    letterSpacing: letterSpacing,
+  );
+}
+
+/// Unified Warm Editorial Sticky Header (compact 1-tier, optional serif title).
 class UiStickyHeader extends StatelessWidget {
   const UiStickyHeader({
     super.key,
@@ -12,6 +35,7 @@ class UiStickyHeader extends StatelessWidget {
     this.trailing,
     this.bottom,
     this.safeTop = true,
+    this.editorialTitle = false,
   });
 
   final String? kicker;
@@ -20,6 +44,7 @@ class UiStickyHeader extends StatelessWidget {
   final Widget? trailing;
   final Widget? bottom;
   final bool safeTop;
+  final bool editorialTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -27,10 +52,10 @@ class UiStickyHeader extends StatelessWidget {
     final topPad = safeTop ? MediaQuery.of(context).padding.top : 0.0;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(16, topPad + 12, 16, 12),
+      padding: EdgeInsets.fromLTRB(20, topPad + 12, 20, 12),
       decoration: BoxDecoration(
         color: ui.surface,
-        border: Border(bottom: BorderSide(color: ui.divider)),
+        border: Border(bottom: BorderSide(color: ui.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -56,22 +81,29 @@ class UiStickyHeader extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          letterSpacing: 1.0,
+                          letterSpacing: 1.05,
                           color: ui.textMuted,
                         ),
                       ),
                     if (kicker != null && kicker!.isNotEmpty)
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 1.5),
                     Text(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.3,
-                        color: ui.textPrimary,
-                      ),
+                      style: editorialTitle
+                          ? editorialTextStyle(
+                              context,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w600,
+                              height: 1.12,
+                            )
+                          : TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.3,
+                              color: ui.textPrimary,
+                            ),
                     ),
                   ],
                 ),
@@ -83,7 +115,7 @@ class UiStickyHeader extends StatelessWidget {
             ],
           ),
           if (bottom != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             bottom!,
           ],
         ],
@@ -92,7 +124,7 @@ class UiStickyHeader extends StatelessWidget {
   }
 }
 
-/// iOS-style Segmented Control matching the Check-in prototype.
+/// Refined tactile Segmented Control on warm linen track.
 class UiSegmentedControl<T> extends StatelessWidget {
   const UiSegmentedControl({
     super.key,
@@ -112,7 +144,7 @@ class UiSegmentedControl<T> extends StatelessWidget {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: ui.surfaceSubtle,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(13),
       ),
       child: Row(
         children: items.map((item) {
@@ -121,26 +153,30 @@ class UiSegmentedControl<T> extends StatelessWidget {
             child: Material(
               type: MaterialType.transparency,
               child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => onChanged(item.value),
+                borderRadius: BorderRadius.circular(9),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onChanged(item.value);
+                },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
+                  duration: const Duration(milliseconds: 150),
+                  curve: Curves.easeOutCubic,
                   padding: const EdgeInsets.symmetric(
                     vertical: 8.5,
                     horizontal: 6,
                   ),
                   decoration: BoxDecoration(
                     color: isSelected ? ui.surface : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(9),
                     border: isSelected
-                        ? Border.all(color: ui.border)
+                        ? Border.all(color: ui.border.withValues(alpha: 0.7))
                         : Border.all(color: Colors.transparent),
                     boxShadow: isSelected
-                        ? const [
+                        ? [
                             BoxShadow(
-                              color: Color(0x14000000),
-                              blurRadius: 4,
-                              offset: Offset(0, 1),
+                              color: ui.cardShadow,
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
                             ),
                           ]
                         : null,
@@ -168,7 +204,7 @@ class UiSegmentedControl<T> extends StatelessWidget {
   }
 }
 
-/// Compact 3-column (or N-column) stats row with tabular numerals.
+/// Compact N-column stats row with tabular numerals & soft elevation.
 class UiStatGrid extends StatelessWidget {
   const UiStatGrid({
     super.key,
@@ -186,11 +222,18 @@ class UiStatGrid extends StatelessWidget {
           if (i > 0) const SizedBox(width: 8),
           Expanded(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               decoration: BoxDecoration(
-                color: ui.surfaceMuted,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: ui.divider),
+                color: ui.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: ui.border.withValues(alpha: 0.8)),
+                boxShadow: [
+                  BoxShadow(
+                    color: ui.cardShadow,
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
               child: Column(
                 children: [
@@ -199,8 +242,8 @@ class UiStatGrid extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
                       color: stats[i].valueColor ?? ui.textPrimary,
                       fontFeatures: AppUiTokens.tabularNums,
                     ),
@@ -210,7 +253,11 @@ class UiStatGrid extends StatelessWidget {
                     stats[i].label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10, color: ui.textMuted),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w500,
+                      color: ui.textMuted,
+                    ),
                   ),
                 ],
               ),
@@ -222,7 +269,7 @@ class UiStatGrid extends StatelessWidget {
   }
 }
 
-/// Clean rounded-16 bordered container with thin internal dividers.
+/// Elevated editorial card on Warm Ivory canvas with soft shadow and optional left accent.
 class UiSectionCard extends StatelessWidget {
   const UiSectionCard({
     super.key,
@@ -230,12 +277,14 @@ class UiSectionCard extends StatelessWidget {
     this.padding,
     this.backgroundColor,
     this.borderColor,
+    this.elevated = true,
   });
 
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final Color? backgroundColor;
   final Color? borderColor;
+  final bool elevated;
 
   @override
   Widget build(BuildContext context) {
@@ -243,8 +292,19 @@ class UiSectionCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: backgroundColor ?? ui.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor ?? ui.border),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: borderColor ?? ui.border.withValues(alpha: 0.8),
+        ),
+        boxShadow: elevated
+            ? [
+                BoxShadow(
+                  color: ui.cardShadow,
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
       ),
       clipBehavior: Clip.antiAlias,
       child: padding != null ? Padding(padding: padding!, child: child) : child,
@@ -252,7 +312,7 @@ class UiSectionCard extends StatelessWidget {
   }
 }
 
-/// Uppercase small section heading matching the Check-in prototype.
+/// Uppercase small section heading.
 class UiSectionHeading extends StatelessWidget {
   const UiSectionHeading(this.text, {super.key, this.trailing});
 
@@ -270,7 +330,7 @@ class UiSectionHeading extends StatelessWidget {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.6,
+            letterSpacing: 0.75,
             color: ui.textMuted,
           ),
         ),
@@ -300,10 +360,10 @@ class UiStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(roundedFull ? 999 : 6),
+        borderRadius: BorderRadius.circular(roundedFull ? 999 : 8),
         border: borderColor != null ? Border.all(color: borderColor!) : null,
       ),
       child: Text(
@@ -319,7 +379,7 @@ class UiStatusPill extends StatelessWidget {
   }
 }
 
-/// Clean search input matching the Check-in prototype.
+/// Clean search input on warm surface.
 class UiSearchField extends StatelessWidget {
   const UiSearchField({
     super.key,
@@ -349,29 +409,31 @@ class UiSearchField extends StatelessWidget {
       decoration: InputDecoration(
         isDense: true,
         filled: true,
-        fillColor: ui.surfaceMuted,
+        fillColor: ui.surface,
         hintText: hintText,
-        hintStyle: TextStyle(fontSize: 13, color: ui.textMuted),
-        prefixIcon: Icon(prefixIcon, size: 18, color: ui.textMuted),
+        hintStyle: TextStyle(fontSize: 13.5, color: ui.textMuted),
+        prefixIcon: Icon(prefixIcon, size: 19, color: ui.textMuted),
         suffixIcon: suffixIcon,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 11,
+          horizontal: 14,
+          vertical: 12,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: ui.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: ui.textPrimary),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: ui.roseAccent, width: 1.4),
         ),
       ),
     );
   }
 }
 
-/// Primary high-contrast CTA button (#111827 in Light / #F9FAFB in Dark).
+enum UiButtonTone { ink, brand, emerald }
+
+/// Tactile primary CTA button supporting Ink, Rose Brand, and Emerald tones.
 class UiPrimaryButton extends StatelessWidget {
   const UiPrimaryButton({
     super.key,
@@ -380,6 +442,7 @@ class UiPrimaryButton extends StatelessWidget {
     this.icon,
     this.loading = false,
     this.compact = false,
+    this.tone = UiButtonTone.ink,
   });
 
   final String label;
@@ -387,28 +450,40 @@ class UiPrimaryButton extends StatelessWidget {
   final IconData? icon;
   final bool loading;
   final bool compact;
+  final UiButtonTone tone;
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final (bg, fg) = switch (tone) {
+      UiButtonTone.ink => (ui.ctaBg, ui.ctaFg),
+      UiButtonTone.brand => (ui.roseAccent, Colors.white),
+      UiButtonTone.emerald => (ui.emeraldSolid, Colors.white),
+    };
+
     return ElevatedButton(
-      onPressed: loading ? null : onPressed,
+      onPressed: (loading || onPressed == null)
+          ? null
+          : () {
+              HapticFeedback.lightImpact();
+              onPressed!();
+            },
       style: ElevatedButton.styleFrom(
-        backgroundColor: ui.ctaBg,
-        foregroundColor: ui.ctaFg,
+        backgroundColor: bg,
+        foregroundColor: fg,
         disabledBackgroundColor: ui.border,
         disabledForegroundColor: ui.textMuted,
         elevation: 0,
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 12 : 16,
-          vertical: compact ? 8 : 13,
+          horizontal: compact ? 13 : 18,
+          vertical: compact ? 9 : 14,
         ),
-        minimumSize: compact ? Size.zero : const Size.fromHeight(46),
+        minimumSize: compact ? Size.zero : const Size.fromHeight(48),
         tapTargetSize: compact
             ? MaterialTapTargetSize.shrinkWrap
             : MaterialTapTargetSize.padded,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(compact ? 8 : 12),
+          borderRadius: BorderRadius.circular(compact ? 10 : 14),
         ),
       ),
       child: loading
@@ -417,7 +492,7 @@ class UiPrimaryButton extends StatelessWidget {
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: ui.ctaFg,
+                color: fg,
               ),
             )
           : Row(
@@ -425,8 +500,8 @@ class UiPrimaryButton extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: compact ? 15 : 17),
-                  const SizedBox(width: 6),
+                  Icon(icon, size: compact ? 15 : 18),
+                  const SizedBox(width: 7),
                 ],
                 Flexible(
                   child: Text(
@@ -434,8 +509,8 @@ class UiPrimaryButton extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: compact ? 12 : 14,
-                      fontWeight: FontWeight.w500,
+                      fontSize: compact ? 12.5 : 14.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -462,22 +537,27 @@ class UiDashedActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onPressed,
+      borderRadius: BorderRadius.circular(14),
+      onTap: onPressed == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onPressed!();
+            },
       child: CustomPaint(
-        painter: _UiDashedBorderPainter(color: ui.borderStrong, radius: 12),
+        painter: _UiDashedBorderPainter(color: ui.borderStrong, radius: 14),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
           decoration: BoxDecoration(
-            color: ui.surfaceMuted,
-            borderRadius: BorderRadius.circular(12),
+            color: ui.surfaceMuted.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 15, color: ui.textSecondary),
-                const SizedBox(width: 6),
+                Icon(icon, size: 16, color: ui.textSecondary),
+                const SizedBox(width: 7),
               ],
               Flexible(
                 child: Text(
@@ -485,8 +565,8 @@ class UiDashedActionButton extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                     color: ui.textSecondary,
                   ),
                 ),
@@ -530,82 +610,110 @@ class _UiDashedBorderPainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
-/// Minimal iOS-first bottom navigation bar replacing bulky Material 3 pills.
+/// Editorial bottom navigation bar with soft active pill tint & haptic click.
 class UiMinimalNavBar extends StatelessWidget {
   const UiMinimalNavBar({
     super.key,
     required this.items,
     required this.selectedIndex,
     required this.onSelected,
+    this.accentActive = false,
   });
 
   final List<({IconData icon, IconData? activeIcon, String label, int badge})>
       items;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final bool accentActive;
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final activeColor = accentActive ? ui.roseAccent : ui.textPrimary;
+    final activePillBg = accentActive ? ui.roseTintBg : ui.surfaceSubtle;
+
     return Container(
       decoration: BoxDecoration(
         color: ui.surface,
         border: Border(top: BorderSide(color: ui.divider)),
+        boxShadow: [
+          BoxShadow(
+            color: ui.cardShadow,
+            blurRadius: 12,
+            offset: const Offset(0, -3),
+          ),
+        ],
       ),
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 58,
+          height: 62,
           child: Row(
             children: [
               for (var i = 0; i < items.length; i++)
                 Expanded(
                   child: InkWell(
-                    onTap: () => onSelected(i),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onSelected(i);
+                    },
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Icon(
-                              i == selectedIndex
-                                  ? (items[i].activeIcon ?? items[i].icon)
-                                  : items[i].icon,
-                              size: 21,
-                              color: i == selectedIndex
-                                  ? ui.textPrimary
-                                  : ui.textMuted,
-                            ),
-                            if (items[i].badge > 0)
-                              Positioned(
-                                right: -8,
-                                top: -4,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4.5,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: ui.redText,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    items[i].badge > 99
-                                        ? '99+'
-                                        : '${items[i].badge}',
-                                    style: const TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                      fontFeatures: AppUiTokens.tabularNums,
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: i == selectedIndex
+                                ? activePillBg
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(
+                                i == selectedIndex
+                                    ? (items[i].activeIcon ?? items[i].icon)
+                                    : items[i].icon,
+                                size: 21,
+                                color: i == selectedIndex
+                                    ? activeColor
+                                    : ui.textMuted,
+                              ),
+                              if (items[i].badge > 0)
+                                Positioned(
+                                  right: -9,
+                                  top: -5,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4.5,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: ui.roseAccent,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      items[i].badge > 99
+                                          ? '99+'
+                                          : '${items[i].badge}',
+                                      style: const TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white,
+                                        fontFeatures: AppUiTokens.tabularNums,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2.5),
                         Text(
                           items[i].label,
                           maxLines: 1,
@@ -613,10 +721,10 @@ class UiMinimalNavBar extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: i == selectedIndex
-                                ? FontWeight.w600
+                                ? FontWeight.w700
                                 : FontWeight.w500,
                             color: i == selectedIndex
-                                ? ui.textPrimary
+                                ? activeColor
                                 : ui.textMuted,
                           ),
                         ),
@@ -632,7 +740,7 @@ class UiMinimalNavBar extends StatelessWidget {
   }
 }
 
-/// Consistent Bottom Sheet shell (top radius 24, title/subtitle/close, keyboard-aware).
+/// Consistent Bottom Sheet shell with handle bar, warm radius-28 corners, keyboard-aware.
 class UiBottomSheetShell extends StatelessWidget {
   const UiBottomSheetShell({
     super.key,
@@ -655,16 +763,27 @@ class UiBottomSheetShell extends StatelessWidget {
       constraints: BoxConstraints(maxHeight: maxHeight),
       decoration: BoxDecoration(
         color: ui.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(20, 18, 20, bottomInset + 20),
+          padding: EdgeInsets.fromLTRB(20, 10, 20, bottomInset + 22),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: ui.borderStrong,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -675,8 +794,9 @@ class UiBottomSheetShell extends StatelessWidget {
                         Text(
                           title,
                           style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
                             color: ui.textPrimary,
                           ),
                         ),
@@ -685,7 +805,8 @@ class UiBottomSheetShell extends StatelessWidget {
                           Text(
                             subtitle!,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 12.5,
+                              height: 1.35,
                               color: ui.textMuted,
                             ),
                           ),
@@ -697,7 +818,7 @@ class UiBottomSheetShell extends StatelessWidget {
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(
                       Icons.close_rounded,
-                      size: 18,
+                      size: 19,
                       color: ui.textMuted,
                     ),
                     visualDensity: VisualDensity.compact,
@@ -732,23 +853,198 @@ class UiFilterPill extends StatelessWidget {
     final ui = context.ui;
     return InkWell(
       borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
         decoration: BoxDecoration(
-          color: selected ? ui.ctaBg : ui.surfaceSubtle,
+          color: selected ? ui.ctaBg : ui.surface,
           borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? ui.ctaBg : ui.border,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected ? ui.ctaFg : ui.textSecondary,
             fontFeatures: AppUiTokens.tabularNums,
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Friendly warm empty-state card with tinted icon medallion.
+class UiEmptyStateCard extends StatelessWidget {
+  const UiEmptyStateCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.action,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return UiSectionCard(
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: ui.roseTintBg,
+              shape: BoxShape.circle,
+              border: Border.all(color: ui.roseTintBorder),
+            ),
+            child: Icon(icon, size: 24, color: ui.roseAccent),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
+              color: ui.textPrimary,
+            ),
+          ),
+          if (subtitle != null && subtitle!.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              subtitle!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: ui.textMuted,
+              ),
+            ),
+          ],
+          if (action != null) ...[
+            const SizedBox(height: 14),
+            action!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Warm Editorial skeleton placeholder that adapts safely to both bounded
+/// compact boxes (e.g. QR frame) and unbounded scroll views.
+class UiLoadingSkeleton extends StatelessWidget {
+  const UiLoadingSkeleton({super.key, this.cardCount = 2});
+
+  final int cardCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxHeight < 260 || constraints.maxWidth < 260) {
+          return Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: ui.roseAccent,
+              ),
+            ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  minHeight: 3,
+                  backgroundColor: ui.surfaceSubtle,
+                  valueColor: AlwaysStoppedAnimation<Color>(ui.roseAccent),
+                ),
+              ),
+              const SizedBox(height: 16),
+              for (var i = 0; i < cardCount; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                UiSectionCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: ui.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  height: 12,
+                                  width: 140,
+                                  decoration: BoxDecoration(
+                                    color: ui.surfaceSubtle,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Container(
+                                  height: 10,
+                                  width: 190,
+                                  decoration: BoxDecoration(
+                                    color: ui.surfaceMuted,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: ui.surfaceMuted,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

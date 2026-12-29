@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Unified minimalist high-contrast design tokens for the entire Mobile_InviteMe app,
-/// supporting both Light and Dark mode while matching the iPhone Check-in Prototype.
+/// Pure White Luxury Minimal design tokens for Mobile_InviteMe:
+/// Pure White (#FFFFFF) canvas, Crisp Pearl (#F7F7F9) subtle surfaces,
+/// Jet Ink (#111114) typography/CTAs, and restrained Bridal Rose (#C9335A) accent.
 @immutable
 class AppUiTokens extends ThemeExtension<AppUiTokens> {
   const AppUiTokens({
@@ -35,6 +36,11 @@ class AppUiTokens extends ThemeExtension<AppUiTokens> {
     required this.roseTintBg,
     required this.roseTintBorder,
     required this.roseAccent,
+    required this.goldBg,
+    required this.goldBorder,
+    required this.goldText,
+    required this.goldSolid,
+    required this.cardShadow,
   });
 
   final Color bg;
@@ -67,21 +73,29 @@ class AppUiTokens extends ThemeExtension<AppUiTokens> {
   final Color roseTintBg;
   final Color roseTintBorder;
   final Color roseAccent;
+  final Color goldBg;
+  final Color goldBorder;
+  final Color goldText;
+  final Color goldSolid;
+  final Color cardShadow;
 
+  static const String editorialFont = 'EBGaramond';
+  static const String editorialFontVi = 'EBGaramondVi';
+  static const List<String> editorialFontFallback = [editorialFontVi];
   static const List<FontFeature> tabularNums = [FontFeature.tabularFigures()];
 
   static const AppUiTokens light = AppUiTokens(
     bg: Color(0xFFFFFFFF),
     surface: Color(0xFFFFFFFF),
-    surfaceMuted: Color(0xFFF9FAFB),
-    surfaceSubtle: Color(0xFFF3F4F6),
-    border: Color(0xFFE5E7EB),
-    divider: Color(0xFFF3F4F6),
-    borderStrong: Color(0xFFD1D5DB),
-    textPrimary: Color(0xFF111827),
-    textSecondary: Color(0xFF4B5563),
-    textMuted: Color(0xFF6B7280),
-    ctaBg: Color(0xFF111827),
+    surfaceMuted: Color(0xFFF7F7F9),
+    surfaceSubtle: Color(0xFFF1F2F5),
+    border: Color(0xFFECECEF),
+    divider: Color(0xFFF2F2F5),
+    borderStrong: Color(0xFFD4D4D8),
+    textPrimary: Color(0xFF111114),
+    textSecondary: Color(0xFF52525B),
+    textMuted: Color(0xFF71717A),
+    ctaBg: Color(0xFF111114),
     ctaFg: Color(0xFFFFFFFF),
     emeraldBg: Color(0xFFECFDF5),
     emeraldBorder: Color(0xFFA7F3D0),
@@ -93,29 +107,35 @@ class AppUiTokens extends ThemeExtension<AppUiTokens> {
     amberSolid: Color(0xFFD97706),
     redBg: Color(0xFFFEF2F2),
     redBorder: Color(0xFFFECACA),
-    redText: Color(0xFFB91C1C),
+    redText: Color(0xFFDC2626),
     blueBg: Color(0xFFEFF6FF),
-    blueText: Color(0xFF1D4ED8),
+    blueText: Color(0xFF2563EB),
     purpleBg: Color(0xFFFAF5FF),
     purpleText: Color(0xFF7E22CE),
-    roseTintBg: Color(0xFFFFF5F6),
-    roseTintBorder: Color(0xFFFECDD3),
-    roseAccent: Color(0xFFB83B5E),
+    roseTintBg: Color(0xFFFFF1F4),
+    roseTintBorder: Color(0xFFFBCFE0),
+    roseAccent: Color(0xFFC9335A),
+    // Subtle neutral-rose accent tokens (eliminates muddy brown/yellow tones)
+    goldBg: Color(0xFFF7F7F9),
+    goldBorder: Color(0xFFE4E4E7),
+    goldText: Color(0xFF3F3F46),
+    goldSolid: Color(0xFFC9335A),
+    cardShadow: Color(0x0F111114),
   );
 
   static const AppUiTokens dark = AppUiTokens(
-    bg: Color(0xFF0B0F17),
-    surface: Color(0xFF111827),
-    surfaceMuted: Color(0xFF161E2E),
-    surfaceSubtle: Color(0xFF1F2937),
-    border: Color(0xFF273244),
-    divider: Color(0xFF1F2937),
-    borderStrong: Color(0xFF374151),
-    textPrimary: Color(0xFFF9FAFB),
-    textSecondary: Color(0xFFD1D5DB),
-    textMuted: Color(0xFF9CA3AF),
-    ctaBg: Color(0xFFF9FAFB),
-    ctaFg: Color(0xFF111827),
+    bg: Color(0xFF09090B),
+    surface: Color(0xFF141417),
+    surfaceMuted: Color(0xFF1C1C21),
+    surfaceSubtle: Color(0xFF27272A),
+    border: Color(0xFF27272A),
+    divider: Color(0xFF1F1F23),
+    borderStrong: Color(0xFF3F3F46),
+    textPrimary: Color(0xFFFAFAFA),
+    textSecondary: Color(0xFFD4D4D8),
+    textMuted: Color(0xFFA1A1AA),
+    ctaBg: Color(0xFFFAFAFA),
+    ctaFg: Color(0xFF09090B),
     emeraldBg: Color(0xFF064E3B),
     emeraldBorder: Color(0xFF065F46),
     emeraldText: Color(0xFF6EE7B7),
@@ -132,8 +152,13 @@ class AppUiTokens extends ThemeExtension<AppUiTokens> {
     purpleBg: Color(0xFF2E1065),
     purpleText: Color(0xFFD8B4FE),
     roseTintBg: Color(0xFF2A1219),
-    roseTintBorder: Color(0xFF5C2234),
+    roseTintBorder: Color(0xFF5F2134),
     roseAccent: Color(0xFFFB7185),
+    goldBg: Color(0xFF1C1C21),
+    goldBorder: Color(0xFF3F3F46),
+    goldText: Color(0xFFE4E4E7),
+    goldSolid: Color(0xFFFB7185),
+    cardShadow: Color(0x38000000),
   );
 
   static AppUiTokens of(BuildContext context) {
@@ -174,6 +199,11 @@ class AppUiTokens extends ThemeExtension<AppUiTokens> {
     Color? roseTintBg,
     Color? roseTintBorder,
     Color? roseAccent,
+    Color? goldBg,
+    Color? goldBorder,
+    Color? goldText,
+    Color? goldSolid,
+    Color? cardShadow,
   }) {
     return AppUiTokens(
       bg: bg ?? this.bg,
@@ -206,6 +236,11 @@ class AppUiTokens extends ThemeExtension<AppUiTokens> {
       roseTintBg: roseTintBg ?? this.roseTintBg,
       roseTintBorder: roseTintBorder ?? this.roseTintBorder,
       roseAccent: roseAccent ?? this.roseAccent,
+      goldBg: goldBg ?? this.goldBg,
+      goldBorder: goldBorder ?? this.goldBorder,
+      goldText: goldText ?? this.goldText,
+      goldSolid: goldSolid ?? this.goldSolid,
+      cardShadow: cardShadow ?? this.cardShadow,
     );
   }
 
@@ -243,6 +278,11 @@ class AppUiTokens extends ThemeExtension<AppUiTokens> {
       roseTintBg: Color.lerp(roseTintBg, other.roseTintBg, t)!,
       roseTintBorder: Color.lerp(roseTintBorder, other.roseTintBorder, t)!,
       roseAccent: Color.lerp(roseAccent, other.roseAccent, t)!,
+      goldBg: Color.lerp(goldBg, other.goldBg, t)!,
+      goldBorder: Color.lerp(goldBorder, other.goldBorder, t)!,
+      goldText: Color.lerp(goldText, other.goldText, t)!,
+      goldSolid: Color.lerp(goldSolid, other.goldSolid, t)!,
+      cardShadow: Color.lerp(cardShadow, other.cardShadow, t)!,
     );
   }
 }

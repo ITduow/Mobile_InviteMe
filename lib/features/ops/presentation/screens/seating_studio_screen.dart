@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_failure.dart';
@@ -126,6 +127,7 @@ class _SeatingStudioScreenState extends ConsumerState<SeatingStudioScreen> {
   bool _busy = false;
   bool _hasUnsavedLayout = false;
   bool _isDraggingItem = false;
+  bool _trayExpanded = true;
 
   int? _hydratedPlanVersion;
   int _hydratedTableCount = -1;
@@ -411,6 +413,7 @@ class _SeatingStudioScreenState extends ConsumerState<SeatingStudioScreen> {
       _busy = true;
       _pickedSeat = null;
     });
+    unawaited(HapticFeedback.lightImpact());
     try {
       final repo = ref.read(opsRepositoryProvider);
       if (occupant == null) {
@@ -509,6 +512,7 @@ class _SeatingStudioScreenState extends ConsumerState<SeatingStudioScreen> {
       _busy = true;
       _pickedSeat = null;
     });
+    unawaited(HapticFeedback.lightImpact());
     try {
       await ref.read(opsRepositoryProvider).unassignPlaces(
             weddingId: widget.weddingId,
@@ -1403,6 +1407,90 @@ class _SeatingStudioScreenState extends ConsumerState<SeatingStudioScreen> {
     }
   }
 
+  Future<void> _openStudioToolsSheet(
+    OpsSeatingPlan plan,
+    bool isPublished,
+  ) async {
+    final key = (weddingId: widget.weddingId, receptionId: _receptionId);
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => UiBottomSheetShell(
+        title: 'Công cụ sơ đồ bàn',
+        subtitle: 'Sắp xếp, dự trù và công bố sơ đồ cho khách mời.',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _StudioSheetActionRow(
+              icon: Icons.add_box_outlined,
+              title: 'Thêm bàn / Vật thể',
+              subtitle:
+                  'Thêm bàn tròn, bàn dài 2/4 mặt, cửa vào, lễ tân, sân khấu',
+              onTap: () => Navigator.of(ctx).pop('palette'),
+            ),
+            const SizedBox(height: 8),
+            _StudioSheetActionRow(
+              icon: Icons.auto_awesome_outlined,
+              title: 'Gợi ý xếp bàn',
+              subtitle:
+                  'Tự động xếp khách chưa có bàn hoặc khởi tạo lại toàn bộ sơ đồ',
+              onTap: () => Navigator.of(ctx).pop('suggest'),
+            ),
+            const SizedBox(height: 8),
+            _StudioSheetActionRow(
+              icon: Icons.event_seat_outlined,
+              title: 'Dự trù bàn DP',
+              subtitle:
+                  'Cài đặt số lượng và sức chứa bàn dự phòng cho ngày tiệc',
+              onTap: () => Navigator.of(ctx).pop('reserve'),
+            ),
+            const SizedBox(height: 8),
+            _StudioSheetActionRow(
+              icon: isPublished
+                  ? Icons.public_rounded
+                  : Icons.visibility_off_outlined,
+              title: isPublished ? 'Đang công bố' : 'Đang ẩn',
+              subtitle: isPublished
+                  ? 'Khách mời đang xem được bàn & ghế · Chạm để thu hồi'
+                  : 'Đang ẩn với khách · Chạm để công bố sơ đồ cho khách',
+              highlighted: isPublished,
+              onTap: () => Navigator.of(ctx).pop('publish'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case 'palette':
+        await _openPaletteSheet(plan);
+      case 'suggest':
+        await _openAutoSuggestSheet(plan);
+      case 'reserve':
+        await _openReservePlannerSheet(plan);
+      case 'publish':
+        setState(() => _busy = true);
+        try {
+          await ref.read(opsRepositoryProvider).setSeatingPublished(
+                weddingId: widget.weddingId,
+                receptionId: _receptionId,
+                publish: !isPublished,
+              );
+          ref.invalidate(opsSeatingPublicationProvider(key));
+          _showToast(
+            !isPublished
+                ? 'Đã công bố sơ đồ cho khách.'
+                : 'Đã ẩn sơ đồ với khách.',
+          );
+        } on AppFailure catch (f) {
+          _showToast(f.message, isError: true);
+        } finally {
+          if (mounted) setState(() => _busy = false);
+        }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
@@ -1422,142 +1510,75 @@ class _SeatingStudioScreenState extends ConsumerState<SeatingStudioScreen> {
         children: [
           UiStickyHeader(
             kicker:
-                '${widget.reception?.name ?? 'SƠ ĐỒ TIỆC'} · ${plan?.tables.length ?? 0} BÀN',
+                '${widget.reception?.name ?? 'SƠ ĐỒ TIỆC'} · ${plan?.tables.length ?? 0} BÀN${isPublished ? ' · ĐÃ CÔNG BỐ' : ''}',
             title: 'Studio Sơ đồ bàn',
             leading: InkWell(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               onTap: () => _confirmBack(plan),
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Icon(
                   Icons.chevron_left_rounded,
-                  size: 22,
+                  size: 24,
                   color: ui.textSecondary,
                 ),
               ),
             ),
             trailing: _canEditSeating && plan != null
-                ? FilledButton.icon(
-                    onPressed: (_busy || !_hasUnsavedLayout)
-                        ? null
-                        : () => _saveLayout(plan),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _hasUnsavedLayout
-                          ? CheckInHubPalette.emerald600
-                          : ui.surfaceSubtle,
-                      foregroundColor:
-                          _hasUnsavedLayout ? Colors.white : ui.textMuted,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 7,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    icon: const Icon(Icons.save_outlined, size: 15),
-                    label: Text(
-                      _hasUnsavedLayout ? 'Lưu bố cục' : 'Đã lưu',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  )
-                : null,
-            bottom: _canEditSeating && plan != null
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      UiSegmentedControl<_StudioMode>(
-                        selected: _mode,
-                        items: const [
-                          (value: _StudioMode.dragSeats, label: 'Kéo ghế'),
-                          (value: _StudioMode.dragLayout, label: 'Kéo bàn'),
-                          (value: _StudioMode.view, label: 'Xem'),
-                        ],
-                        onChanged: (v) => setState(() {
-                          _mode = v;
-                          _pickedSeat = null;
-                          if (v != _StudioMode.dragLayout) {
-                            _selKind = _StudioSelectionKind.none;
-                            _selId = null;
-                          }
-                        }),
+                      FilledButton.icon(
+                        onPressed: (_busy || !_hasUnsavedLayout)
+                            ? null
+                            : () => _saveLayout(plan),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _hasUnsavedLayout
+                              ? CheckInHubPalette.emerald600
+                              : ui.surfaceSubtle,
+                          foregroundColor:
+                              _hasUnsavedLayout ? Colors.white : ui.textMuted,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        icon: const Icon(Icons.save_outlined, size: 15),
+                        label: Text(
+                          _hasUnsavedLayout ? 'Lưu bố cục' : 'Đã lưu',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _StudioToolPill(
-                              icon: Icons.add_box_outlined,
-                              label: 'Thêm bàn / Vật thể',
-                              onTap:
-                                  _busy ? null : () => _openPaletteSheet(plan),
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message: 'Công cụ sơ đồ',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: _busy
+                              ? null
+                              : () => _openStudioToolsSheet(plan, isPublished),
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: ui.surfaceMuted,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: ui.border),
                             ),
-                            const SizedBox(width: 6),
-                            _StudioToolPill(
-                              icon: Icons.auto_awesome_outlined,
-                              label: 'Gợi ý xếp bàn',
-                              onTap: _busy
-                                  ? null
-                                  : () => _openAutoSuggestSheet(plan),
+                            child: Icon(
+                              Icons.tune_rounded,
+                              size: 18,
+                              color: ui.textPrimary,
                             ),
-                            const SizedBox(width: 6),
-                            _StudioToolPill(
-                              icon: Icons.event_seat_outlined,
-                              label: 'Dự trù bàn DP',
-                              onTap: _busy
-                                  ? null
-                                  : () => _openReservePlannerSheet(plan),
-                            ),
-                            const SizedBox(width: 6),
-                            _StudioToolPill(
-                              icon: isPublished
-                                  ? Icons.public_rounded
-                                  : Icons.visibility_off_outlined,
-                              label: isPublished ? 'Đang công bố' : 'Đang ẩn',
-                              highlighted: isPublished,
-                              onTap: _busy
-                                  ? null
-                                  : () async {
-                                      setState(() => _busy = true);
-                                      try {
-                                        await ref
-                                            .read(opsRepositoryProvider)
-                                            .setSeatingPublished(
-                                              weddingId: widget.weddingId,
-                                              receptionId: _receptionId,
-                                              publish: !isPublished,
-                                            );
-                                        ref.invalidate(
-                                          opsSeatingPublicationProvider(key),
-                                        );
-                                        if (mounted) {
-                                          this.context.showSnackBar(
-                                            !isPublished
-                                                ? 'Đã công bố sơ đồ cho khách.'
-                                                : 'Đã ẩn sơ đồ với khách.',
-                                          );
-                                        }
-                                      } on AppFailure catch (f) {
-                                        if (mounted) {
-                                          this.context.showSnackBar(
-                                            f.message,
-                                            isError: true,
-                                          );
-                                        }
-                                      } finally {
-                                        if (mounted) {
-                                          setState(() => _busy = false);
-                                        }
-                                      }
-                                    },
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ],
@@ -1566,7 +1587,7 @@ class _SeatingStudioScreenState extends ConsumerState<SeatingStudioScreen> {
           ),
           Expanded(
             child: plan == null
-                ? const Center(child: CircularProgressIndicator.adaptive())
+                ? const UiLoadingSkeleton(cardCount: 2)
                 : _buildStudioCanvas(context, plan),
           ),
           if (_mode == _StudioMode.dragSeats && plan != null)
@@ -1681,9 +1702,31 @@ class _SeatingStudioScreenState extends ConsumerState<SeatingStudioScreen> {
                           ),
                         ),
                       ],
+                      if (unseated.isNotEmpty)
+                        Tooltip(
+                          message: _trayExpanded
+                              ? 'Thu gọn danh sách'
+                              : 'Mở danh sách',
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => setState(
+                              () => _trayExpanded = !_trayExpanded,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: Icon(
+                                _trayExpanded
+                                    ? Icons.keyboard_arrow_down_rounded
+                                    : Icons.keyboard_arrow_up_rounded,
+                                size: 20,
+                                color: ui.textMuted,
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
-                  if (unseated.isNotEmpty) ...[
+                  if (unseated.isNotEmpty && _trayExpanded) ...[
                     const SizedBox(height: 7),
                     SizedBox(
                       height: 36,
@@ -2115,37 +2158,70 @@ class _SeatingStudioScreenState extends ConsumerState<SeatingStudioScreen> {
               ),
             ),
 
-            // Top floating hint pill
-            if (isSeatDrag || isLayoutDrag)
+            // Floating Top Mode Pill + Quick Add (maximizes floor map canvas area)
+            if (_canEditSeating)
               Positioned(
                 top: 10,
                 left: 12,
                 right: 12,
-                child: IgnorePointer(
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: CheckInHubPalette.gray900.withValues(alpha: 0.88),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        isSeatDrag
-                            ? 'Kéo ghế hoặc chạm 2 ghế để chuyển chỗ / đổi chéo trực tiếp'
-                            : 'Chạm chọn & kéo thả Bàn, Sân khấu, Vật thể · Bấm Lưu bố cục',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: ui.surface.withValues(alpha: 0.96),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: ui.border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: ui.cardShadow,
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: UiSegmentedControl<_StudioMode>(
+                          selected: _mode,
+                          items: const [
+                            (value: _StudioMode.dragSeats, label: 'Kéo ghế'),
+                            (value: _StudioMode.dragLayout, label: 'Kéo bàn'),
+                            (value: _StudioMode.view, label: 'Xem'),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _mode = v;
+                            _pickedSeat = null;
+                            if (v != _StudioMode.dragLayout) {
+                              _selKind = _StudioSelectionKind.none;
+                              _selId = null;
+                            }
+                          }),
                         ),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: 'Thêm bàn / Vật thể',
+                      child: Material(
+                        color: ui.ctaBg,
+                        elevation: 2,
+                        shadowColor: ui.cardShadow,
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: _busy ? null : () => _openPaletteSheet(plan),
+                          child: SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 22,
+                              color: ui.ctaFg,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -2923,52 +2999,84 @@ class _DotGridPainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
-class _StudioToolPill extends StatelessWidget {
-  const _StudioToolPill({
+class _StudioSheetActionRow extends StatelessWidget {
+  const _StudioSheetActionRow({
     required this.icon,
-    required this.label,
+    required this.title,
+    required this.subtitle,
     required this.onTap,
     this.highlighted = false,
   });
 
   final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
   final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: highlighted ? ui.emeraldBg : ui.surfaceMuted,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: highlighted ? ui.emeraldBorder : ui.border,
-          ),
+    return Material(
+      color: highlighted ? ui.emeraldBg : ui.surfaceMuted,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: highlighted ? ui.emeraldBorder : ui.border,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 13.5,
-              color: highlighted ? ui.emeraldText : ui.textPrimary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: highlighted ? ui.emeraldText : ui.textPrimary,
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: highlighted ? ui.emeraldSolid : ui.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: highlighted ? null : Border.all(color: ui.border),
+                ),
+                child: Icon(
+                  icon,
+                  size: 19,
+                  color: highlighted ? Colors.white : ui.textPrimary,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: highlighted ? ui.emeraldText : ui.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: highlighted ? ui.emeraldText : ui.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: highlighted ? ui.emeraldText : ui.textMuted,
+              ),
+            ],
+          ),
         ),
       ),
     );

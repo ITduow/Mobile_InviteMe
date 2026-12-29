@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:invite_me/core/config/app_flavor.dart';
+import 'package:invite_me/core/config/env_config.dart';
 import 'package:invite_me/core/theme/app_theme.dart';
+import 'package:invite_me/features/auth/presentation/screens/login_screen.dart';
 import 'package:invite_me/features/guest/domain/entities/guest_models.dart';
 import 'package:invite_me/features/guest/presentation/providers/guest_providers.dart';
 import 'package:invite_me/features/guest/presentation/screens/guest_invitation_shell_screen.dart';
@@ -10,6 +13,8 @@ import 'package:invite_me/features/ops/presentation/providers/ops_providers.dart
 import 'package:invite_me/features/ops/presentation/screens/wedding_ops_shell_screen.dart';
 import 'package:invite_me/features/weddings/domain/wedding_models.dart';
 import 'package:invite_me/features/weddings/presentation/providers/wedding_providers.dart';
+import 'package:invite_me/features/weddings/presentation/screens/wedding_list_screen.dart';
+import 'package:invite_me/shared/ui/app_ui_components.dart';
 import 'package:invite_me/shared/ui/app_ui_tokens.dart';
 
 void main() {
@@ -21,9 +26,10 @@ void main() {
       expect(lightTokens, isNotNull);
       expect(darkTokens, isNotNull);
       expect(lightTokens!.bg, const Color(0xFFFFFFFF));
-      expect(lightTokens.ctaBg, const Color(0xFF111827));
-      expect(darkTokens!.bg, const Color(0xFF0B0F17));
-      expect(darkTokens.ctaBg, const Color(0xFFF9FAFB));
+      expect(lightTokens.ctaBg, const Color(0xFF111114));
+      expect(lightTokens.roseAccent, const Color(0xFFC9335A));
+      expect(darkTokens!.bg, const Color(0xFF09090B));
+      expect(darkTokens.ctaBg, const Color(0xFFFAFAFA));
     });
   });
 
@@ -258,5 +264,188 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('+ Gửi lời chúc mừng lên sổ lưu bút'), findsOneWidget);
     });
+
+    testWidgets(
+      'Luxury QR Pass shows assigned table badge and jumps 1-tap to Sơ đồ tab',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              guestInvitationProvider(tok).overrideWith(
+                (ref) async => const GuestInvitationDetail(
+                  token: tok,
+                  weddingTitle: 'Đám cưới Khôi & My',
+                  recipientName: 'Nguyễn Văn An',
+                  honorific: 'Anh',
+                  receptionName: 'Lễ Thành Hôn',
+                  venueName: 'Mộc Garden',
+                ),
+              ),
+              guestQrBytesProvider(tok).overrideWith(
+                (ref) async => throw Exception('offline-qr'),
+              ),
+              guestSeatingMapProvider(tok).overrideWith(
+                (ref) async => const GuestSeatingMapResponse(
+                  published: true,
+                  recipientName: 'Nguyễn Văn An',
+                  receptions: [
+                    GuestMapReception(
+                      receptionId: 'rec-1',
+                      receptionName: 'Lễ Thành Hôn',
+                      seats: [
+                        GuestMapSeatAssignment(
+                          position: 1,
+                          personName: 'Nguyễn Văn An',
+                          status: 'USED',
+                          tableId: 't1',
+                          tableName: 'G01',
+                          seatNumber: 2,
+                        ),
+                      ],
+                      tables: [
+                        GuestMapTable(
+                          id: 't1',
+                          name: 'G01',
+                          capacity: 10,
+                          side: 'BRIDE',
+                          row: 1,
+                          column: 1,
+                          isMyTable: true,
+                          mySeatNumbers: [2],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const GuestInvitationShellScreen(token: tok),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Vé QR'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Xem vị trí bàn trên sơ đồ'));
+        await tester.pumpAndSettle();
+        expect(find.text('G01 · Ghế G2'), findsOneWidget);
+        expect(find.text('Xem vị trí bàn trên sơ đồ'), findsOneWidget);
+
+        await tester.tap(find.text('Xem vị trí bàn trên sơ đồ'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Về bàn của tôi'), findsOneWidget);
+      },
+    );
+  });
+
+  group('WeddingListScreen (1 Owner Hero + Receptions + Co-host) & Vietnamese Serif', () {
+    testWidgets(
+      'separates single Owner wedding with embedded receptions from Co-host weddings and sets EBGaramondVi fallback',
+      (tester) async {
+        TextStyle? capturedStyle;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              weddingsListProvider.overrideWith(
+                (_) async => const [
+                  WeddingSummary(
+                    id: 'w-own',
+                    title: 'Đám cưới C và D',
+                    slug: 'test-c-va-d',
+                    isOwner: true,
+                  ),
+                  WeddingSummary(
+                    id: 'w-co',
+                    title: 'Đám cưới bạn thân',
+                    slug: 'ban-than',
+                    isOwner: false,
+                    venueName: 'Riverside Palace',
+                  ),
+                ],
+              ),
+              receptionsListProvider('w-own').overrideWith(
+                (_) async => const [
+                  ReceptionSummary(
+                    id: 'r-1',
+                    name: 'Tiệc nhà trai',
+                    status: 'ACTIVE',
+                    venueName: 'Mộc Garden 2',
+                    startsAt: '2026-12-31T11:00:00Z',
+                  ),
+                  ReceptionSummary(
+                    id: 'r-2',
+                    name: 'Lễ Thành Hôn',
+                    status: 'ACTIVE',
+                    venueName: 'Mộc Garden Hall',
+                    startsAt: '2027-01-08T04:30:00Z',
+                  ),
+                ],
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Builder(
+                builder: (ctx) {
+                  capturedStyle = editorialTextStyle(ctx);
+                  return const WeddingListScreen();
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(capturedStyle?.fontFamily, 'EBGaramond');
+        expect(capturedStyle?.fontFamilyFallback, contains('EBGaramondVi'));
+
+        expect(find.text('ĐÁM CƯỚI CỦA BẠN'), findsOneWidget);
+        expect(find.text('Đám cưới C và D'), findsOneWidget);
+        expect(find.text('Tiệc nhà trai'), findsOneWidget);
+        expect(find.text('Lễ Thành Hôn'), findsOneWidget);
+        expect(find.text('Mở bảng điều hành'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('Đám cưới bạn thân'), 120);
+        expect(find.text('ĐỒNG TỔ CHỨC (1)'), findsOneWidget);
+        expect(find.text('Đám cưới bạn thân'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'LoginScreen switches cleanly between Chủ tiệc / Co-host and Khách mời tabs',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              envConfigProvider.overrideWithValue(
+                const EnvConfig(
+                  flavor: AppFlavor.dev,
+                  apiBaseUrl: 'http://localhost:5043/api',
+                  connectTimeout: Duration(seconds: 15),
+                  receiveTimeout: Duration(seconds: 15),
+                  enableNetworkLogs: false,
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const LoginScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Chủ tiệc / Co-host'), findsOneWidget);
+        expect(find.text('Khách mời'), findsOneWidget);
+        expect(find.text('Đăng nhập'), findsOneWidget);
+
+        await tester.tap(find.text('Khách mời'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Mở thiệp ngay'), findsOneWidget);
+        expect(find.text('Xem ví thiệp đã lưu trên máy'), findsOneWidget);
+      },
+    );
   });
 }
