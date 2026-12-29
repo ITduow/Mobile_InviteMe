@@ -68,6 +68,16 @@ final guestRsvpProvider = FutureProvider.autoDispose
   return ref.watch(guestRepositoryProvider).getRsvp(token);
 });
 
+final guestRsvpHubProvider = FutureProvider.autoDispose
+    .family<GuestRsvpHubData?, String>((ref, token) async {
+  return ref.watch(guestRepositoryProvider).getRsvpHub(token);
+});
+
+final guestThankYouLetterProvider = FutureProvider.autoDispose
+    .family<GuestThankYouLetter?, String>((ref, token) async {
+  return ref.watch(guestRepositoryProvider).getThankYouLetter(token);
+});
+
 final guestSeatingMapProvider = FutureProvider.autoDispose
     .family<GuestSeatingMapResponse, String>((ref, token) async {
   return ref.watch(guestRepositoryProvider).getSeatingMap(token);

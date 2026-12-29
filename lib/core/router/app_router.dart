@@ -107,6 +107,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: RouteNames.weddingOps,
         builder: (context, state) => WeddingOpsShellScreen(
           weddingId: state.pathParameters['weddingId'] ?? '',
+          initialSubTab: state.uri.queryParameters['subTab'],
         ),
       ),
     ],

@@ -37,6 +37,8 @@ abstract final class ApiEndpoints {
       '/public/weddings/${Uri.encodeComponent(slug)}/announcement';
   static String publicAnnouncementWishes(String slug) =>
       '/public/weddings/${Uri.encodeComponent(slug)}/announcement/wishes';
+  static String guestThankYou(String token) =>
+      '/guest-thank-you/${Uri.encodeComponent(token)}';
 
   // Weddings, Access & Receptions (Co-host & Couple)
   static const String weddings = '/weddings';
@@ -93,6 +95,16 @@ abstract final class ApiEndpoints {
     String requestId,
   ) =>
       '${_rsvpBase(weddingId, receptionId)}/requests/${Uri.encodeComponent(requestId)}/reject';
+  static String rsvpDashboard(String weddingId, String? receptionId) =>
+      '${_rsvpBase(weddingId, receptionId)}/dashboard';
+  static String rsvpLocks(String weddingId, String? receptionId) =>
+      '${_rsvpBase(weddingId, receptionId)}/locks';
+  static String rsvpReminderSummary(String weddingId, String? receptionId) =>
+      '${_rsvpBase(weddingId, receptionId)}/reminders/summary';
+  static String rsvpReminderPreview(String weddingId, String? receptionId) =>
+      '${_rsvpBase(weddingId, receptionId)}/reminders/preview';
+  static String rsvpReminderSend(String weddingId, String? receptionId) =>
+      '${_rsvpBase(weddingId, receptionId)}/reminders/send';
 
   // Scoped Check-in, Walk-in & Seating (Co-host & Couple)
   static String _planningBase(String weddingId, String? receptionId) =>
@@ -180,8 +192,22 @@ abstract final class ApiEndpoints {
       '/weddings/${Uri.encodeComponent(weddingId)}/gifts/transactions';
   static String confirmGift(String weddingId, String giftId) =>
       '/weddings/${Uri.encodeComponent(weddingId)}/gifts/${Uri.encodeComponent(giftId)}/confirm';
+  static String receiveGift(String weddingId, String giftId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/gifts/${Uri.encodeComponent(giftId)}/receive';
+  static String cancelGift(String weddingId, String giftId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/gifts/${Uri.encodeComponent(giftId)}/cancel';
   static String assignGiftTransaction(String weddingId, String txId) =>
       '/weddings/${Uri.encodeComponent(weddingId)}/gifts/transactions/${Uri.encodeComponent(txId)}/assign';
+  static String dismissGiftTransaction(String weddingId, String txId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/gifts/transactions/${Uri.encodeComponent(txId)}/dismiss';
+  static String thankYouTemplates(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/ai/thank-you-templates';
+  static String thankYouRecipients(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/ai/thank-you-messages/recipients';
+  static String thankYouSend(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/ai/thank-you-messages/send';
+  static String thankYouBatches(String weddingId) =>
+      '/weddings/${Uri.encodeComponent(weddingId)}/ai/thank-you-messages/batches';
   static const String notifications = '/notifications';
   static const String unreadNotifications = '/notifications/unread-count';
   static String markNotificationRead(String id) =>

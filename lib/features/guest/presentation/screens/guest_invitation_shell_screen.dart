@@ -236,6 +236,8 @@ class _InvitationOverviewTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ui = context.ui;
     final detailAsync = ref.watch(guestInvitationProvider(token));
+    final thankYouLetter =
+        ref.watch(guestThankYouLetterProvider(token)).valueOrNull;
     final webBaseUrl = ref.watch(studioWebBaseUrlProvider);
 
     return AsyncValueWidget<GuestInvitationDetail>(
@@ -260,6 +262,47 @@ class _InvitationOverviewTab extends ConsumerWidget {
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
           children: [
+            if (thankYouLetter != null) ...[
+              UiSectionCard(
+                backgroundColor: ui.roseTintBg,
+                borderColor: ui.roseTintBorder,
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.mark_email_read_rounded,
+                          size: 16,
+                          color: ui.roseAccent,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          'THIỆP CẢM ƠN TỪ CÔ DÂU & CHÚ RỂ',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.1,
+                            color: ui.roseAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      thankYouLetter.content,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.55,
+                        color: ui.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (showStudio) ...[
               StudioInvitationViewer(
                 detail: detail,
@@ -507,6 +550,8 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
   bool _submitting = false;
   String? _feedback;
   bool _feedbackIsError = false;
+  int _selectedHubIdx = 0;
+  String? _activeHubReceptionInvId;
 
   @override
   void dispose() {
@@ -622,18 +667,32 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
       _feedbackIsError = false;
     });
     try {
-      final result = await ref.read(guestRepositoryProvider).submitRsvp(
-            token: widget.token,
-            expectedVersion: current.version,
-            status: overallStatus,
-            partySize: partySize,
-            note: _noteController.text,
-            dietaryNote: _dietaryController.text,
-            attendees: attendees,
-            isUpdate: current.hasResponded,
-          );
+      final hubRecId = _activeHubReceptionInvId;
+      final result = hubRecId != null
+          ? await ref.read(guestRepositoryProvider).submitHubReceptionRsvp(
+                token: widget.token,
+                receptionInvitationId: hubRecId,
+                expectedVersion: current.version,
+                status: overallStatus,
+                partySize: partySize,
+                note: _noteController.text,
+                dietaryNote: _dietaryController.text,
+                attendees: attendees,
+                isUpdate: current.hasResponded,
+              )
+          : await ref.read(guestRepositoryProvider).submitRsvp(
+                token: widget.token,
+                expectedVersion: current.version,
+                status: overallStatus,
+                partySize: partySize,
+                note: _noteController.text,
+                dietaryNote: _dietaryController.text,
+                attendees: attendees,
+                isUpdate: current.hasResponded,
+              );
       _initialized = false;
       ref.invalidate(guestRsvpProvider(widget.token));
+      ref.invalidate(guestRsvpHubProvider(widget.token));
       ref.invalidate(guestSeatingMapProvider(widget.token));
       if (mounted) {
         setState(() {
@@ -660,10 +719,28 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final hub = ref.watch(guestRsvpHubProvider(widget.token)).valueOrNull;
+    final hubReceptions = hub?.receptions ?? const <GuestRsvpHubReception>[];
+    final useHub = hubReceptions.length >= 2;
     final rsvpAsync = ref.watch(guestRsvpProvider(widget.token));
+
+    final AsyncValue<GuestRsvpData> effectiveAsync;
+    if (useHub) {
+      final safeIdx = _selectedHubIdx.clamp(0, hubReceptions.length - 1);
+      final activeRec = hubReceptions[safeIdx];
+      _activeHubReceptionInvId = activeRec.receptionInvitationId;
+      effectiveAsync = AsyncValue.data(activeRec.rsvp);
+    } else {
+      _activeHubReceptionInvId = null;
+      effectiveAsync = rsvpAsync;
+    }
+
     return AsyncValueWidget<GuestRsvpData>(
-      value: rsvpAsync,
-      onRetry: () => ref.invalidate(guestRsvpProvider(widget.token)),
+      value: effectiveAsync,
+      onRetry: () {
+        ref.invalidate(guestRsvpProvider(widget.token));
+        ref.invalidate(guestRsvpHubProvider(widget.token));
+      },
       data: (data) {
         if (!_initialized) {
           _initialized = true;
@@ -691,6 +768,35 @@ class _GuestRsvpTabState extends ConsumerState<_GuestRsvpTab> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (useHub) ...[
+              const UiSectionHeading('Chọn buổi tiệc để xác nhận'),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < hubReceptions.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      UiFilterPill(
+                        label:
+                            '${hubReceptions[i].label}${hubReceptions[i].rsvp.hasResponded ? ' ✓' : ''}',
+                        selected: i ==
+                            _selectedHubIdx.clamp(0, hubReceptions.length - 1),
+                        onTap: () {
+                          if (_selectedHubIdx == i) return;
+                          setState(() {
+                            _selectedHubIdx = i;
+                            _initialized = false;
+                            _feedback = null;
+                          });
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -970,6 +1076,81 @@ class _GuestQrTicketTabState extends ConsumerState<_GuestQrTicketTab> {
     }
   }
 
+  Future<void> _showFullscreenQrModal(Uint8List bytes) async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        insetPadding: const EdgeInsets.all(20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.detail?.addressedName ?? 'Vé QR Check-in',
+                  textAlign: TextAlign.center,
+                  style: editorialTextStyle(
+                    ctx,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Đưa sát máy quét lễ tân để nhận diện ngay',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: Color(0xFF71717A)),
+                ),
+                const SizedBox(height: 18),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 280,
+                    maxHeight: 280,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Image.memory(bytes, fit: BoxFit.contain),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF111114),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text('Đóng'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _copyShareLink() async {
+    final base = ref.read(studioWebBaseUrlProvider).replaceAll(RegExp(r'/+$'), '');
+    final link = '$base/invite/${widget.token}';
+    await Clipboard.setData(ClipboardData(text: link));
+    if (mounted) {
+      context.showSnackBar('Đã sao chép link thiệp để chia sẻ cho người thân.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final token = widget.token;
@@ -1104,20 +1285,31 @@ class _GuestQrTicketTabState extends ConsumerState<_GuestQrTicketTab> {
                           value: qrAsync,
                           onRetry: () =>
                               ref.invalidate(guestQrBytesProvider(token)),
-                          data: (bytes) => Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: ui.border,
-                                width: 1.2,
+                          data: (bytes) => InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () => _showFullscreenQrModal(bytes),
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: ui.border,
+                                  width: 1.2,
+                                ),
                               ),
+                              child: Image.memory(bytes, fit: BoxFit.contain),
                             ),
-                            child: Image.memory(bytes, fit: BoxFit.contain),
                           ),
                         ),
                       ),
+                      if (qrAsync.valueOrNull != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Chạm vào mã QR để phóng to toàn màn hình',
+                          style: TextStyle(fontSize: 11, color: ui.textMuted),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1329,6 +1521,31 @@ class _GuestQrTicketTabState extends ConsumerState<_GuestQrTicketTab> {
                                   ),
                                 ),
                               ),
+                            OutlinedButton.icon(
+                              onPressed: _copyShareLink,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: ui.textPrimary,
+                                side: BorderSide(color: ui.border),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                  horizontal: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.share_outlined,
+                                size: 16,
+                              ),
+                              label: const Text(
+                                'Chia sẻ',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ],
@@ -1605,6 +1822,94 @@ class _GuestGiftAndWishesTabState
       ),
     );
     nameCtrl.dispose();
+    msgCtrl.dispose();
+  }
+
+  Future<void> _showDeclareItemSheet() async {
+    final nameCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController(text: '1');
+    final msgCtrl = TextEditingController();
+    var busy = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheet) => UiBottomSheetShell(
+          title: 'Khai báo quà hiện vật',
+          subtitle:
+              'Gửi trước hoặc mang đến sảnh tiệc (nhẫn vàng, bộ ấm trà, quà tặng...).',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Tên quà tặng *',
+                  hintText: 'VD: 1 chỉ vàng SJC, Bộ chăn ga...',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: qtyCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Số lượng'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: msgCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Lời chúc kèm theo (tùy chọn)',
+                ),
+              ),
+              const SizedBox(height: 16),
+              UiPrimaryButton(
+                label: 'Gửi khai báo quà tặng',
+                icon: Icons.card_giftcard_rounded,
+                tone: UiButtonTone.brand,
+                loading: busy,
+                onPressed: () async {
+                  final itemName = nameCtrl.text.trim();
+                  if (itemName.isEmpty) {
+                    context.showSnackBar(
+                      'Vui lòng nhập tên quà tặng.',
+                      isError: true,
+                    );
+                    return;
+                  }
+                  final qty = int.tryParse(qtyCtrl.text.trim()) ?? 1;
+                  setSheet(() => busy = true);
+                  try {
+                    await ref.read(guestRepositoryProvider).declareGiftItem(
+                          token: widget.token,
+                          itemName: itemName,
+                          quantity: qty,
+                          message: msgCtrl.text.trim(),
+                        );
+                    ref.invalidate(guestGiftPageProvider(widget.token));
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    if (mounted) {
+                      this.context.showSnackBar(
+                            'Đã ghi nhận quà hiện vật của bạn!',
+                          );
+                    }
+                  } on AppFailure catch (f) {
+                    if (context.mounted) {
+                      context.showSnackBar(f.message, isError: true);
+                    }
+                    setSheet(() => busy = false);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    nameCtrl.dispose();
+    qtyCtrl.dispose();
     msgCtrl.dispose();
   }
 
@@ -1949,6 +2254,31 @@ class _GuestGiftAndWishesTabState
                                   tone: UiButtonTone.brand,
                                   loading: _busyGift,
                                   onPressed: () => _createGift(page),
+                                ),
+                                const SizedBox(height: 10),
+                                OutlinedButton.icon(
+                                  onPressed: _showDeclareItemSheet,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: ui.textPrimary,
+                                    side: BorderSide(color: ui.border),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 11,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.card_giftcard_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Hoặc khai báo quà hiện vật (Vàng / Quà tặng)',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),

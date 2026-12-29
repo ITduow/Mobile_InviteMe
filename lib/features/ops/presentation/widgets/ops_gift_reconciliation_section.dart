@@ -152,6 +152,90 @@ class _OpsGiftReconciliationSectionState
     }
   }
 
+  Future<void> _dismissTx(OpsGiftTransaction tx) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(opsRepositoryProvider).dismissGiftTransaction(
+            weddingId: widget.weddingId,
+            transactionId: tx.id,
+          );
+      _refresh();
+      if (mounted) {
+        context.showSnackBar('Đã bỏ qua giao dịch không liên quan.');
+      }
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _receiveGift(OpsGiftRecord gift) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(opsRepositoryProvider).receiveGift(
+            weddingId: widget.weddingId,
+            giftId: gift.id,
+          );
+      _refresh();
+      if (mounted) {
+        context.showSnackBar('Đã đánh dấu nhận quà của ${gift.giverName}.');
+      }
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelGift(OpsGiftRecord gift) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Hủy bản ghi quà mừng?',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+        content: Text(
+          'Xác nhận hủy bản ghi quà mừng của ${gift.giverName}? Thao tác này giúp dọn các bản ghi nhập nhầm.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Đóng'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: context.ui.redText,
+              foregroundColor: Colors.white,
+              elevation: 0,
+            ),
+            child: const Text('Hủy bản ghi'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(opsRepositoryProvider).cancelGift(
+            weddingId: widget.weddingId,
+            giftId: gift.id,
+          );
+      _refresh();
+      if (mounted) {
+        context.showSnackBar('Đã hủy bản ghi quà mừng của ${gift.giverName}.');
+      }
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
@@ -287,6 +371,19 @@ class _OpsGiftReconciliationSectionState
                                         onPressed: _busy
                                             ? null
                                             : () => _assignTx(txs[i]),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      IconButton(
+                                        tooltip: 'Bỏ qua giao dịch này',
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _dismissTx(txs[i]),
+                                        visualDensity: VisualDensity.compact,
+                                        icon: Icon(
+                                          Icons.close_rounded,
+                                          size: 18,
+                                          color: ui.textMuted,
+                                        ),
                                       ),
                                     ],
                                   ],
@@ -436,12 +533,20 @@ class _OpsGiftReconciliationSectionState
                                           if (filtered[i].needsConfirmation &&
                                               widget.canEdit)
                                             UiPrimaryButton(
-                                              label: 'Xác nhận',
+                                              label: filtered[i].method == 'ITEM'
+                                                  ? 'Đã nhận'
+                                                  : 'Xác nhận',
                                               compact: true,
                                               onPressed: _busy
                                                   ? null
                                                   : () =>
-                                                      _confirmGift(filtered[i]),
+                                                      filtered[i].method == 'ITEM'
+                                                          ? _receiveGift(
+                                                              filtered[i],
+                                                            )
+                                                          : _confirmGift(
+                                                              filtered[i],
+                                                            ),
                                             )
                                           else
                                             UiStatusPill(
@@ -457,6 +562,39 @@ class _OpsGiftReconciliationSectionState
                                                       .needsConfirmation
                                                   ? ui.amberText
                                                   : ui.emeraldText,
+                                            ),
+                                          if (widget.canEdit)
+                                            PopupMenuButton<String>(
+                                              tooltip: 'Thao tác',
+                                              padding: EdgeInsets.zero,
+                                              icon: Icon(
+                                                Icons.more_vert_rounded,
+                                                size: 18,
+                                                color: ui.textMuted,
+                                              ),
+                                              onSelected: (action) {
+                                                if (action == 'receive') {
+                                                  _receiveGift(filtered[i]);
+                                                } else if (action == 'cancel') {
+                                                  _cancelGift(filtered[i]);
+                                                }
+                                              },
+                                              itemBuilder: (_) => [
+                                                if (filtered[i]
+                                                    .needsConfirmation)
+                                                  const PopupMenuItem(
+                                                    value: 'receive',
+                                                    child: Text(
+                                                      'Đánh dấu đã nhận',
+                                                    ),
+                                                  ),
+                                                const PopupMenuItem(
+                                                  value: 'cancel',
+                                                  child: Text(
+                                                    'Hủy bản ghi này',
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                         ],
                                       ),

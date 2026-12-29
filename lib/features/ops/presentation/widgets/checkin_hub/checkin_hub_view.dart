@@ -852,6 +852,159 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
     }
   }
 
+  Future<void> _handleAutoArrange(OpsSeatingPlan plan) async {
+    setState(() => _busy = true);
+    try {
+      final preview =
+          await ref.read(opsRepositoryProvider).previewAutoArrangeSeating(
+                weddingId: widget.weddingId,
+                receptionId: _receptionId,
+                expectedVersion: plan.version,
+              );
+      if (!mounted) return;
+      setState(() => _busy = false);
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: CheckInHubPalette.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Row(
+            children: [
+              Icon(
+                Icons.auto_awesome_rounded,
+                size: 20,
+                color: Color(0xFFC9335A),
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Gợi ý xếp bàn tự động',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Hệ thống giữ nguyên các ghế đã xếp và tự động xếp thêm khách chưa có chỗ vào các bàn còn trống:',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: CheckInHubPalette.gray600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: CheckInHubPalette.gray50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: CheckInHubPalette.gray200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '• Sẽ xếp thêm mới: ${preview.newlyAssignedCount} chỗ',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: CheckInHubPalette.emerald700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '• Giữ nguyên đã xếp: ${preview.preservedCount} chỗ',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: CheckInHubPalette.gray700,
+                      ),
+                    ),
+                    if (preview.releasedCount > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '• Giải phóng ghế khách không đi: ${preview.releasedCount} chỗ',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: CheckInHubPalette.amber800,
+                        ),
+                      ),
+                    ],
+                    if (preview.unassignedCount > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '• Còn thiếu chỗ: ${preview.unassignedCount} nhóm (cần mở thêm bàn)',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: CheckInHubPalette.red700,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (preview.warnings.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  preview.warnings.take(2).join('\n'),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: CheckInHubPalette.amber800,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Hủy'),
+            ),
+            ElevatedButton(
+              onPressed: preview.newlyAssignedCount == 0 &&
+                      preview.releasedCount == 0
+                  ? null
+                  : () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: CheckInHubPalette.gray900,
+                foregroundColor: CheckInHubPalette.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: const Text('Áp dụng xếp bàn'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
+      setState(() => _busy = true);
+      await ref.read(opsRepositoryProvider).applyAutoArrangeSeating(
+            weddingId: widget.weddingId,
+            receptionId: _receptionId,
+            preview: preview,
+          );
+      _refreshPlan();
+      if (mounted) {
+        _showToast(
+          'Đã áp dụng gợi ý xếp thêm ${preview.newlyAssignedCount} chỗ ngồi',
+        );
+      }
+    } on AppFailure catch (f) {
+      await _handleMutationFailure(f);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _handleAddWalkIn(OpsSeatingPlan plan) async {
     final draft = await showCheckInWalkInSheet(
       context: context,
@@ -1117,6 +1270,8 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
                                     ),
                                     onCreateTable: () =>
                                         _handleCreateTable(plan),
+                                    onAutoArrange: () =>
+                                        _handleAutoArrange(plan),
                                     onOpenStudio: () {
                                       Navigator.of(context).push(
                                         MaterialPageRoute<void>(

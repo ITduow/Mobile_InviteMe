@@ -1259,4 +1259,266 @@ final class OpsRepository {
       throw ErrorMapper.map(error);
     }
   }
+
+  Future<OpsSeatingArrangePreview> previewAutoArrangeSeating({
+    required String weddingId,
+    String? receptionId,
+    required int expectedVersion,
+    bool allowCrossGroupFill = false,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.seatingArrangePreview(weddingId, receptionId),
+        data: {
+          'expectedVersion': expectedVersion,
+          'allowCrossGroupFill': allowCrossGroupFill,
+        },
+      );
+      return OpsSeatingArrangePreview.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingPlan> applyAutoArrangeSeating({
+    required String weddingId,
+    String? receptionId,
+    required OpsSeatingArrangePreview preview,
+    bool allowCrossGroupFill = false,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.seatingArrangeApply(weddingId, receptionId),
+        data: {
+          'expectedVersion': preview.sourceVersion,
+          'sourceFingerprint': preview.sourceFingerprint,
+          'algorithmVersion': preview.algorithmVersion,
+          'allowCrossGroupFill': allowCrossGroupFill,
+        },
+      );
+      return OpsSeatingPlan.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<void> receiveGift({
+    required String weddingId,
+    required String giftId,
+  }) async {
+    try {
+      await _dio.post<Object?>(ApiEndpoints.receiveGift(weddingId, giftId));
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<void> cancelGift({
+    required String weddingId,
+    required String giftId,
+  }) async {
+    try {
+      await _dio.post<Object?>(ApiEndpoints.cancelGift(weddingId, giftId));
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<void> dismissGiftTransaction({
+    required String weddingId,
+    required String transactionId,
+  }) async {
+    try {
+      await _dio.post<Object?>(
+        ApiEndpoints.dismissGiftTransaction(weddingId, transactionId),
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsRsvpDashboard> getRsvpDashboard({
+    required String weddingId,
+    String? receptionId,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.rsvpDashboard(weddingId, receptionId),
+      );
+      return OpsRsvpDashboard.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<int> setRsvpLocked({
+    required String weddingId,
+    String? receptionId,
+    required bool locked,
+  }) async {
+    try {
+      final response = await _dio.put<Object?>(
+        ApiEndpoints.rsvpLocks(weddingId, receptionId),
+        data: {'locked': locked},
+      );
+      final data = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : const <String, dynamic>{};
+      return (data['affected'] as num?)?.toInt() ?? 0;
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsRsvpReminderSummary> getRsvpReminderSummary({
+    required String weddingId,
+    String? receptionId,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.rsvpReminderSummary(weddingId, receptionId),
+      );
+      return OpsRsvpReminderSummary.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<int> sendRsvpReminders({
+    required String weddingId,
+    String? receptionId,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.rsvpReminderSend(weddingId, receptionId),
+        data: const <String, dynamic>{},
+      );
+      final data = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : const <String, dynamic>{};
+      return (data['queued'] as num?)?.toInt() ?? 0;
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<List<OpsThankYouTemplate>> listThankYouTemplates(
+    String weddingId,
+  ) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.thankYouTemplates(weddingId),
+        queryParameters: const {'page': 1, 'pageSize': 25},
+      );
+      final raw = response.data;
+      final list = raw is List
+          ? raw
+          : (raw is Map<String, dynamic> && raw['items'] is List
+              ? raw['items'] as List
+              : const <dynamic>[]);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(OpsThankYouTemplate.fromJson)
+          .where((t) => t.id.isNotEmpty)
+          .toList();
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<List<OpsThankYouRecipient>> listThankYouRecipients({
+    required String weddingId,
+    String? receptionId,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.thankYouRecipients(weddingId),
+        queryParameters: {
+          if (receptionId != null && receptionId.isNotEmpty)
+            'receptionId': receptionId,
+          'page': 1,
+          'pageSize': 100,
+        },
+      );
+      final raw = response.data;
+      final list = raw is List
+          ? raw
+          : (raw is Map<String, dynamic> && raw['items'] is List
+              ? raw['items'] as List
+              : const <dynamic>[]);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(OpsThankYouRecipient.fromJson)
+          .where((r) => r.guestId.isNotEmpty)
+          .toList();
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsThankYouBatch> sendThankYouMessages({
+    required String weddingId,
+    required String templateId,
+    required List<String> guestIds,
+    String? receptionId,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.thankYouSend(weddingId),
+        data: {
+          'templateId': templateId,
+          'guestIds': guestIds,
+          'channels': const ['EMAIL'],
+          if (receptionId != null && receptionId.isNotEmpty)
+            'receptionId': receptionId,
+          'confirmReceptionsEnded': true,
+        },
+      );
+      return OpsThankYouBatch.fromJson(
+        response.data is Map<String, dynamic>
+            ? response.data as Map<String, dynamic>
+            : const <String, dynamic>{},
+      );
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<List<OpsThankYouBatch>> listThankYouBatches(String weddingId) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.thankYouBatches(weddingId),
+        queryParameters: const {'limit': 10},
+      );
+      final raw = response.data;
+      final list = raw is List
+          ? raw
+          : (raw is Map<String, dynamic> && raw['items'] is List
+              ? raw['items'] as List
+              : const <dynamic>[]);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(OpsThankYouBatch.fromJson)
+          .where((b) => b.id.isNotEmpty)
+          .toList();
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
 }

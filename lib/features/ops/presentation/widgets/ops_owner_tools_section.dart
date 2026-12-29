@@ -251,6 +251,196 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
     }
   }
 
+  Future<void> _toggleRsvpLock(bool lock) async {
+    setState(() => _busy = true);
+    try {
+      final affected = await ref.read(opsRepositoryProvider).setRsvpLocked(
+            weddingId: widget.weddingId,
+            receptionId: widget.reception?.id,
+            locked: lock,
+          );
+      ref.invalidate(
+        opsRsvpDashboardProvider(
+          (weddingId: widget.weddingId, receptionId: widget.reception?.id),
+        ),
+      );
+      if (mounted) {
+        context.showSnackBar(
+          lock
+              ? 'Đã khóa RSVP ($affected thiệp mời).'
+              : 'Đã mở lại RSVP ($affected thiệp mời).',
+        );
+      }
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendRsvpReminders() async {
+    setState(() => _busy = true);
+    try {
+      final queued = await ref.read(opsRepositoryProvider).sendRsvpReminders(
+            weddingId: widget.weddingId,
+            receptionId: widget.reception?.id,
+          );
+      ref.invalidate(
+        opsRsvpReminderSummaryProvider(
+          (weddingId: widget.weddingId, receptionId: widget.reception?.id),
+        ),
+      );
+      if (mounted) {
+        context.showSnackBar(
+          queued > 0
+              ? 'Đã đưa $queued lời nhắc RSVP vào hàng đợi gửi.'
+              : 'Hiện không có khách nào đủ điều kiện gửi nhắc ngay.',
+        );
+      }
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _promptSendThankYou({
+    required List<OpsThankYouTemplate> templates,
+    required List<OpsThankYouRecipient> recipients,
+  }) async {
+    final approved = templates.where((t) => t.isApproved).toList();
+    final eligible = recipients
+        .where(
+          (r) =>
+              !r.alreadySent &&
+              r.email != null &&
+              r.email!.trim().isNotEmpty,
+        )
+        .toList();
+    if (approved.isEmpty) {
+      context.showSnackBar(
+        'Chưa có mẫu thiệp cảm ơn nào được duyệt. Hãy tạo & duyệt mẫu trên Web trước.',
+        isError: true,
+      );
+      return;
+    }
+    if (eligible.isEmpty) {
+      context.showSnackBar(
+        'Tất cả khách có email đã được gửi thiệp cảm ơn.',
+      );
+      return;
+    }
+
+    var selectedId = approved.first.id;
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheet) {
+          final ui = context.ui;
+          return UiBottomSheetShell(
+            title: 'Gửi thiệp cảm ơn sau tiệc',
+            subtitle:
+                'Gửi email cảm ơn cá nhân hóa tới ${eligible.length} khách chưa gửi.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Chọn mẫu thiệp đã duyệt:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: ui.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final t in approved) ...[
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setSheet(() => selectedId = t.id),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: selectedId == t.id
+                            ? ui.roseTintBg
+                            : ui.surfaceMuted,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: selectedId == t.id
+                              ? ui.roseTintBorder
+                              : ui.border,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            selectedId == t.id
+                                ? Icons.radio_button_checked_rounded
+                                : Icons.radio_button_off_rounded,
+                            size: 18,
+                            color: selectedId == t.id
+                                ? ui.roseAccent
+                                : ui.textMuted,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              t.title,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: ui.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                UiPrimaryButton(
+                  label: 'Gửi tới ${eligible.length} khách',
+                  icon: Icons.send_rounded,
+                  tone: UiButtonTone.brand,
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      final batch = await ref.read(opsRepositoryProvider).sendThankYouMessages(
+            weddingId: widget.weddingId,
+            templateId: selectedId,
+            guestIds: eligible.map((e) => e.guestId).toList(),
+            receptionId: widget.reception?.id,
+          );
+      ref.invalidate(opsThankYouBatchesProvider(widget.weddingId));
+      ref.invalidate(
+        opsThankYouRecipientsProvider(
+          (weddingId: widget.weddingId, receptionId: widget.reception?.id),
+        ),
+      );
+      if (mounted) {
+        context.showSnackBar(
+          'Đã tạo đợt gửi thiệp cảm ơn tới ${batch.totalCount} khách!',
+        );
+      }
+    } on AppFailure catch (f) {
+      if (mounted) context.showSnackBar(f.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
@@ -264,12 +454,19 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
     final canApproveRsvp = showRsvp &&
         (widget.access.isOwner ||
             widget.access.isWeddingWide(WeddingPermissions.guestEdit));
+    final canViewRsvp = showRsvp &&
+        (widget.access.isOwner ||
+            widget.access.can(WeddingPermissions.rsvpView) ||
+            widget.access.can(WeddingPermissions.guestEdit));
+    final rsvpKey =
+        (weddingId: widget.weddingId, receptionId: widget.reception?.id);
+    final dashboardAsync =
+        canViewRsvp ? ref.watch(opsRsvpDashboardProvider(rsvpKey)) : null;
+    final reminderAsync = canApproveRsvp
+        ? ref.watch(opsRsvpReminderSummaryProvider(rsvpKey))
+        : null;
     final requestsAsync = canApproveRsvp
-        ? ref.watch(
-            opsRsvpRequestsProvider(
-              (weddingId: widget.weddingId, receptionId: widget.reception?.id),
-            ),
-          )
+        ? ref.watch(opsRsvpRequestsProvider(rsvpKey))
         : null;
     final summaryAsync = showOverview &&
             widget.access.isOwner &&
@@ -280,6 +477,15 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
             ),
           )
         : null;
+    final thankYouTemplatesAsync = showOverview && widget.access.isOwner
+        ? ref.watch(opsThankYouTemplatesProvider(widget.weddingId))
+        : null;
+    final thankYouRecipientsAsync = showOverview && widget.access.isOwner
+        ? ref.watch(opsThankYouRecipientsProvider(rsvpKey))
+        : null;
+    final thankYouBatchesAsync = showOverview && widget.access.isOwner
+        ? ref.watch(opsThankYouBatchesProvider(widget.weddingId))
+        : null;
     final coHostsAsync = showCoHosts && widget.access.isOwner
         ? ref.watch(opsCoHostsProvider(widget.weddingId))
         : null;
@@ -287,6 +493,172 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (dashboardAsync != null)
+          dashboardAsync.when(
+            loading: () => const SizedBox.shrink(),
+            error: (_, _) => const SizedBox.shrink(),
+            data: (d) {
+              final ratePct = (d.responseRate * 100).round().clamp(0, 100);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    UiSectionHeading(
+                      'Tổng quan RSVP ($ratePct% phản hồi)',
+                      trailing: canApproveRsvp
+                          ? TextButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _toggleRsvpLock(!d.allLocked),
+                              style: TextButton.styleFrom(
+                                foregroundColor: d.allLocked
+                                    ? ui.emeraldText
+                                    : ui.amberText,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              icon: Icon(
+                                d.allLocked
+                                    ? Icons.lock_open_rounded
+                                    : Icons.lock_outline_rounded,
+                                size: 14,
+                              ),
+                              label: Text(
+                                d.allLocked ? 'Mở khóa RSVP' : 'Khóa RSVP',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            )
+                          : null,
+                    ),
+                    const SizedBox(height: 8),
+                    UiStatGrid(
+                      stats: [
+                        (
+                          value: '${d.attending}',
+                          label: 'Tham dự',
+                          valueColor: ui.emeraldSolid,
+                        ),
+                        (
+                          value: '${d.maybe}',
+                          label: 'Phân vân',
+                          valueColor: ui.amberSolid,
+                        ),
+                        (
+                          value: '${d.declined}',
+                          label: 'Từ chối',
+                          valueColor: ui.redText,
+                        ),
+                        (
+                          value: '${d.notResponded}',
+                          label: 'Chưa trả lời',
+                          valueColor: ui.textMuted,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    UiSectionCard(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _SummaryLine(
+                            label: 'Tổng dự kiến tham dự',
+                            value:
+                                '${d.expectedPeople} người (${d.companions} đi cùng)',
+                          ),
+                          if (d.bySide.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final side in d.bySide)
+                                  UiStatusPill(
+                                    text:
+                                        '${side.side == 'BRIDE' ? 'Nhà gái' : side.side == 'GROOM' ? 'Nhà trai' : side.side}: ${side.expected} người',
+                                    background: ui.surfaceMuted,
+                                    foreground: ui.textSecondary,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        if (reminderAsync != null)
+          reminderAsync.when(
+            loading: () => const SizedBox.shrink(),
+            error: (_, _) => const SizedBox.shrink(),
+            data: (r) => Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: UiSectionCard(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: ui.amberBg,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(
+                        Icons.notifications_active_outlined,
+                        size: 19,
+                        color: ui.amberText,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Nhắc lịch RSVP',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: ui.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${r.notResponded} chưa phản hồi · ${r.canRemindNow} có thể nhắc ngay · Đã gửi ${r.sentCount}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: ui.textMuted,
+                              fontFeatures: AppUiTokens.tabularNums,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    UiPrimaryButton(
+                      label: 'Gửi nhắc',
+                      compact: true,
+                      onPressed: _busy || r.canRemindNow == 0
+                          ? null
+                          : _sendRsvpReminders,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (requestsAsync != null)
           requestsAsync.when(
             loading: () => const SizedBox.shrink(),
@@ -479,6 +851,84 @@ class _OpsOwnerToolsSectionState extends ConsumerState<OpsOwnerToolsSection> {
                 ],
               ),
             ),
+          ),
+        if (showOverview &&
+            widget.access.isOwner &&
+            thankYouTemplatesAsync != null &&
+            thankYouRecipientsAsync != null)
+          Builder(
+            builder: (_) {
+              final templates = thankYouTemplatesAsync.valueOrNull;
+              final recipients = thankYouRecipientsAsync.valueOrNull;
+              if (templates == null && recipients == null) {
+                return const SizedBox.shrink();
+              }
+              final safeTemplates = templates ?? const <OpsThankYouTemplate>[];
+              final safeRecipients =
+                  recipients ?? const <OpsThankYouRecipient>[];
+              final batches =
+                  thankYouBatchesAsync?.valueOrNull ?? const <OpsThankYouBatch>[];
+              final approvedCount =
+                  safeTemplates.where((t) => t.isApproved).length;
+              final unsentCount = safeRecipients
+                  .where(
+                    (r) =>
+                        !r.alreadySent &&
+                        r.email != null &&
+                        r.email!.trim().isNotEmpty,
+                  )
+                  .length;
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const UiSectionHeading('Thiệp cảm ơn sau tiệc'),
+                    const SizedBox(height: 8),
+                    UiSectionCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _SummaryLine(
+                            label: 'Mẫu thiệp đã duyệt',
+                            value: '$approvedCount/${safeTemplates.length} mẫu',
+                          ),
+                          const SizedBox(height: 6),
+                          _SummaryLine(
+                            label: 'Khách có email chưa gửi',
+                            value: '$unsentCount khách',
+                          ),
+                          if (batches.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            _SummaryLine(
+                              label: 'Đợt gửi gần nhất',
+                              value:
+                                  '${batches.first.sentCount}/${batches.first.totalCount} đã gửi',
+                              highlight: ui.emeraldText,
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          UiPrimaryButton(
+                            label: 'Gửi thiệp cảm ơn',
+                            icon: Icons.mark_email_read_outlined,
+                            tone: UiButtonTone.brand,
+                            compact: true,
+                            onPressed: _busy
+                                ? null
+                                : () => _promptSendThankYou(
+                                      templates: safeTemplates,
+                                      recipients: safeRecipients,
+                                    ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         if (coHostsAsync != null)
           coHostsAsync.when(
