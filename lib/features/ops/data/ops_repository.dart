@@ -1243,6 +1243,65 @@ final class OpsRepository {
     }
   }
 
+  Future<OpsSeatingBaselineMeta> captureSeatingBaseline({
+    required String weddingId,
+    String? receptionId,
+    bool confirmOverwrite = false,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        ApiEndpoints.seatingBaseline(weddingId, receptionId),
+        data: {'confirmOverwrite': confirmOverwrite},
+      );
+      final map = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : const <String, dynamic>{};
+      final meta = map['meta'] is Map<String, dynamic>
+          ? map['meta'] as Map<String, dynamic>
+          : map;
+      return OpsSeatingBaselineMeta.fromJson(meta);
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingBaselineSnapshot?> getSeatingBaseline({
+    required String weddingId,
+    String? receptionId,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.seatingBaseline(weddingId, receptionId),
+      );
+      if (response.data is! Map<String, dynamic>) return null;
+      return OpsSeatingBaselineSnapshot.fromJson(
+        response.data as Map<String, dynamic>,
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      throw ErrorMapper.map(e);
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
+  Future<OpsSeatingComparison> getSeatingComparison({
+    required String weddingId,
+    String? receptionId,
+  }) async {
+    try {
+      final response = await _dio.get<Object?>(
+        ApiEndpoints.seatingComparison(weddingId, receptionId),
+      );
+      final map = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : const <String, dynamic>{};
+      return OpsSeatingComparison.fromJson(map);
+    } catch (error) {
+      throw ErrorMapper.map(error);
+    }
+  }
+
   Future<GuestInvitationDetail> getResolvedInvitationPreview({
     required String weddingId,
     String? receptionId,

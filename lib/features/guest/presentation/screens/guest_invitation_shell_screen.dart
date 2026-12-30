@@ -1649,8 +1649,48 @@ class _GuestSeatingMapTabState extends ConsumerState<_GuestSeatingMapTab> {
             : 0;
         final reception = response.receptions[safeIdx];
 
+        final movedSeats = reception.seats
+            .where((s) => s.status != 'UNUSED' && s.movedFromPlannedTable)
+            .toList();
+
         return Column(
           children: [
+            if (movedSeats.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                child: Container(
+                  key: const Key('guest-map-table-moved-banner'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ui.blueBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: ui.blueText.withValues(alpha: 0.25)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.compare_arrows_rounded,
+                        size: 16,
+                        color: ui.blueText,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Cập nhật chỗ ngồi: ${movedSeats.map((s) => '${s.plannedTableName} → ${s.tableName}').toSet().join(', ')}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: ui.blueText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (response.receptions.length > 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),

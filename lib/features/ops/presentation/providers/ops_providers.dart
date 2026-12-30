@@ -46,6 +46,26 @@ final opsSeatingPublicationProvider = FutureProvider.autoDispose
   },
 );
 
+final opsSeatingBaselineProvider = FutureProvider.autoDispose
+    .family<OpsSeatingBaselineSnapshot?, ({String weddingId, String? receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).getSeatingBaseline(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
+final opsSeatingComparisonProvider = FutureProvider.autoDispose
+    .family<OpsSeatingComparison, ({String weddingId, String? receptionId})>(
+  (ref, args) {
+    return ref.watch(opsRepositoryProvider).getSeatingComparison(
+          weddingId: args.weddingId,
+          receptionId: args.receptionId,
+        );
+  },
+);
+
 final opsNotificationsProvider = FutureProvider.autoDispose
     .family<List<OpsNotificationItem>, String>((ref, weddingId) {
   return ref.watch(opsRepositoryProvider).listNotifications(weddingId);
