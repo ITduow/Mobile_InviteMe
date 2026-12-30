@@ -22,6 +22,7 @@ import 'checkin_tables_tab.dart';
 import 'checkin_walkin_and_companion_sheets.dart';
 import 'fast_gate_result_sheet.dart';
 import 'ops_conflict_dialog.dart';
+import 'ops_seating_comparison_sheet.dart';
 
 enum CheckInHubSubTab { groups, tables, guests }
 
@@ -1272,6 +1273,19 @@ class _CheckInHubViewState extends ConsumerState<CheckInHubView> {
                                         _handleCreateTable(plan),
                                     onAutoArrange: () =>
                                         _handleAutoArrange(plan),
+                                    onOpenComparison: () {
+                                      showModalBottomSheet<void>(
+                                        context: context,
+                                        isScrollControlled: true,
+                                        backgroundColor: Colors.transparent,
+                                        builder: (_) =>
+                                            OpsSeatingComparisonSheet(
+                                          weddingId: widget.weddingId,
+                                          receptionId: widget.reception?.id,
+                                          canCaptureBaseline: canEditSeating,
+                                        ),
+                                      );
+                                    },
                                     onOpenStudio: () {
                                       Navigator.of(context).push(
                                         MaterialPageRoute<void>(

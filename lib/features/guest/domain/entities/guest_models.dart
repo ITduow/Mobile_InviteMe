@@ -1102,6 +1102,8 @@ final class GuestMapSeatAssignment extends Equatable {
     this.tableId,
     this.tableName,
     this.seatNumber,
+    this.plannedTableName,
+    this.plannedSeatNumber,
   });
 
   factory GuestMapSeatAssignment.fromJson(Map<String, dynamic> json) {
@@ -1112,6 +1114,8 @@ final class GuestMapSeatAssignment extends Equatable {
       tableId: json['tableId']?.toString(),
       tableName: json['tableName'] as String?,
       seatNumber: (json['seatNumber'] as num?)?.toInt(),
+      plannedTableName: json['plannedTableName'] as String?,
+      plannedSeatNumber: (json['plannedSeatNumber'] as num?)?.toInt(),
     );
   }
 
@@ -1121,10 +1125,27 @@ final class GuestMapSeatAssignment extends Equatable {
   final String? tableId;
   final String? tableName;
   final int? seatNumber;
+  final String? plannedTableName;
+  final int? plannedSeatNumber;
+
+  bool get movedFromPlannedTable =>
+      plannedTableName != null &&
+      plannedTableName!.trim().isNotEmpty &&
+      tableName != null &&
+      tableName!.trim().isNotEmpty &&
+      plannedTableName!.trim() != tableName!.trim();
 
   @override
-  List<Object?> get props =>
-      [position, personName, status, tableId, tableName, seatNumber];
+  List<Object?> get props => [
+        position,
+        personName,
+        status,
+        tableId,
+        tableName,
+        seatNumber,
+        plannedTableName,
+        plannedSeatNumber,
+      ];
 }
 
 final class GuestMapTable extends Equatable {

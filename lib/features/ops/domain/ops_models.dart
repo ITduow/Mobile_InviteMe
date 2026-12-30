@@ -49,6 +49,8 @@ final class OpsLookupPlace extends Equatable {
     this.personName,
     this.tableName,
     this.seatNumber,
+    this.plannedTable,
+    this.plannedSeatNumber,
     required this.rsvpStatus,
     required this.checkedIn,
     required this.eligible,
@@ -61,6 +63,8 @@ final class OpsLookupPlace extends Equatable {
       personName: (json['personName'] ?? json['fullName']) as String?,
       tableName: (json['table'] ?? json['tableName']) as String?,
       seatNumber: (json['seatNumber'] as num?)?.toInt(),
+      plannedTable: (json['plannedTable'] ?? json['plannedTableName']) as String?,
+      plannedSeatNumber: (json['plannedSeatNumber'] as num?)?.toInt(),
       rsvpStatus: (json['rsvpStatus'] ?? json['status'] ?? 'PENDING').toString(),
       checkedIn: json['checkedIn'] == true || json['isCheckedIn'] == true,
       eligible: json['eligible'] != false &&
@@ -73,9 +77,18 @@ final class OpsLookupPlace extends Equatable {
   final String? personName;
   final String? tableName;
   final int? seatNumber;
+  final String? plannedTable;
+  final int? plannedSeatNumber;
   final String rsvpStatus;
   final bool checkedIn;
   final bool eligible;
+
+  bool get movedFromPlannedTable =>
+      plannedTable != null &&
+      plannedTable!.trim().isNotEmpty &&
+      tableName != null &&
+      tableName!.trim().isNotEmpty &&
+      plannedTable!.trim() != tableName!.trim();
 
   @override
   List<Object?> get props => [
@@ -84,6 +97,8 @@ final class OpsLookupPlace extends Equatable {
         personName,
         tableName,
         seatNumber,
+        plannedTable,
+        plannedSeatNumber,
         rsvpStatus,
         checkedIn,
       ];
@@ -795,6 +810,364 @@ final class OpsGeneratePreview extends Equatable {
       ];
 }
 
+final class OpsSeatingBaselineMeta extends Equatable {
+  const OpsSeatingBaselineMeta({
+    required this.capturedAt,
+    required this.trigger,
+    required this.sourcePlanVersion,
+    this.capturedBy,
+  });
+
+  factory OpsSeatingBaselineMeta.fromJson(Map<String, dynamic> json) {
+    return OpsSeatingBaselineMeta(
+      capturedAt: (json['capturedAt'] ?? '').toString(),
+      trigger: (json['trigger'] ?? 'MANUAL').toString(),
+      sourcePlanVersion: (json['sourcePlanVersion'] as num?)?.toInt() ?? 0,
+      capturedBy: json['capturedBy']?.toString(),
+    );
+  }
+
+  final String capturedAt;
+  final String trigger;
+  final int sourcePlanVersion;
+  final String? capturedBy;
+
+  @override
+  List<Object?> get props => [capturedAt, trigger, sourcePlanVersion, capturedBy];
+}
+
+final class OpsSeatingComparisonSummary extends Equatable {
+  const OpsSeatingComparisonSummary({
+    required this.hasBaseline,
+    this.capturedAt,
+    this.trigger,
+    required this.plannedSeatedCount,
+    required this.officialSeatedCount,
+    required this.actualCheckedInCount,
+    required this.stayedAtPlannedTableCount,
+    this.adherenceRate,
+    required this.movedTableCount,
+    required this.newlySeatedCount,
+    required this.removedOrReleasedCount,
+    required this.noShowCount,
+    required this.plannedActiveTables,
+    required this.officialActiveTables,
+    required this.openedReserveTables,
+    required this.mergedEmptyTables,
+  });
+
+  factory OpsSeatingComparisonSummary.fromJson(Map<String, dynamic> json) {
+    return OpsSeatingComparisonSummary(
+      hasBaseline: json['hasBaseline'] == true,
+      capturedAt: json['capturedAt'] as String?,
+      trigger: json['trigger'] as String?,
+      plannedSeatedCount: (json['plannedSeatedCount'] as num?)?.toInt() ?? 0,
+      officialSeatedCount: (json['officialSeatedCount'] as num?)?.toInt() ?? 0,
+      actualCheckedInCount: (json['actualCheckedInCount'] as num?)?.toInt() ?? 0,
+      stayedAtPlannedTableCount:
+          (json['stayedAtPlannedTableCount'] as num?)?.toInt() ?? 0,
+      adherenceRate: (json['adherenceRate'] as num?)?.toDouble(),
+      movedTableCount: (json['movedTableCount'] as num?)?.toInt() ?? 0,
+      newlySeatedCount: (json['newlySeatedCount'] as num?)?.toInt() ?? 0,
+      removedOrReleasedCount:
+          (json['removedOrReleasedCount'] as num?)?.toInt() ?? 0,
+      noShowCount: (json['noShowCount'] as num?)?.toInt() ?? 0,
+      plannedActiveTables: (json['plannedActiveTables'] as num?)?.toInt() ?? 0,
+      officialActiveTables: (json['officialActiveTables'] as num?)?.toInt() ?? 0,
+      openedReserveTables: (json['openedReserveTables'] as num?)?.toInt() ?? 0,
+      mergedEmptyTables: (json['mergedEmptyTables'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  final bool hasBaseline;
+  final String? capturedAt;
+  final String? trigger;
+  final int plannedSeatedCount;
+  final int officialSeatedCount;
+  final int actualCheckedInCount;
+  final int stayedAtPlannedTableCount;
+  final double? adherenceRate;
+  final int movedTableCount;
+  final int newlySeatedCount;
+  final int removedOrReleasedCount;
+  final int noShowCount;
+  final int plannedActiveTables;
+  final int officialActiveTables;
+  final int openedReserveTables;
+  final int mergedEmptyTables;
+
+  @override
+  List<Object?> get props => [
+        hasBaseline,
+        plannedSeatedCount,
+        officialSeatedCount,
+        stayedAtPlannedTableCount,
+        movedTableCount,
+        newlySeatedCount,
+        removedOrReleasedCount,
+      ];
+}
+
+final class OpsSeatingTableComparison extends Equatable {
+  const OpsSeatingTableComparison({
+    required this.tableId,
+    required this.tableName,
+    this.side,
+    required this.capacity,
+    this.isReserve = false,
+    required this.plannedCount,
+    required this.officialCount,
+    required this.checkedInCount,
+    required this.movedInCount,
+    required this.movedOutCount,
+    required this.newlyAddedCount,
+    required this.status,
+  });
+
+  factory OpsSeatingTableComparison.fromJson(Map<String, dynamic> json) {
+    return OpsSeatingTableComparison(
+      tableId: (json['tableId'] ?? '').toString(),
+      tableName: (json['tableName'] ?? '').toString(),
+      side: json['side'] as String?,
+      capacity: (json['capacity'] as num?)?.toInt() ?? 10,
+      isReserve: json['isReserve'] == true,
+      plannedCount: (json['plannedCount'] as num?)?.toInt() ?? 0,
+      officialCount: (json['officialCount'] as num?)?.toInt() ?? 0,
+      checkedInCount: (json['checkedInCount'] as num?)?.toInt() ?? 0,
+      movedInCount: (json['movedInCount'] as num?)?.toInt() ?? 0,
+      movedOutCount: (json['movedOutCount'] as num?)?.toInt() ?? 0,
+      newlyAddedCount: (json['newlyAddedCount'] as num?)?.toInt() ?? 0,
+      status: (json['status'] ?? 'UNCHANGED').toString(),
+    );
+  }
+
+  final String tableId;
+  final String tableName;
+  final String? side;
+  final int capacity;
+  final bool isReserve;
+  final int plannedCount;
+  final int officialCount;
+  final int checkedInCount;
+  final int movedInCount;
+  final int movedOutCount;
+  final int newlyAddedCount;
+  final String status;
+
+  @override
+  List<Object?> get props => [tableId, tableName, isReserve, plannedCount, officialCount, status];
+}
+
+final class OpsSeatingGuestComparison extends Equatable {
+  const OpsSeatingGuestComparison({
+    this.placeId,
+    this.arrivalId,
+    required this.displayName,
+    required this.invitationName,
+    this.plannedTableId,
+    this.plannedTableName,
+    this.plannedSeatNumber,
+    this.officialTableId,
+    this.officialTableName,
+    this.officialSeatNumber,
+    required this.isCheckedIn,
+    required this.isWalkIn,
+    required this.changeKind,
+  });
+
+  factory OpsSeatingGuestComparison.fromJson(Map<String, dynamic> json) {
+    return OpsSeatingGuestComparison(
+      placeId: json['placeId']?.toString(),
+      arrivalId: json['arrivalId']?.toString(),
+      displayName: (json['displayName'] ?? '').toString(),
+      invitationName: (json['invitationName'] ?? '').toString(),
+      plannedTableId: json['plannedTableId']?.toString(),
+      plannedTableName: json['plannedTableName'] as String?,
+      plannedSeatNumber: (json['plannedSeatNumber'] as num?)?.toInt(),
+      officialTableId: json['officialTableId']?.toString(),
+      officialTableName: json['officialTableName'] as String?,
+      officialSeatNumber: (json['officialSeatNumber'] as num?)?.toInt(),
+      isCheckedIn: json['isCheckedIn'] == true,
+      isWalkIn: json['isWalkIn'] == true,
+      changeKind: (json['changeKind'] ?? 'UNCHANGED').toString(),
+    );
+  }
+
+  final String? placeId;
+  final String? arrivalId;
+  final String displayName;
+  final String invitationName;
+  final String? plannedTableId;
+  final String? plannedTableName;
+  final int? plannedSeatNumber;
+  final String? officialTableId;
+  final String? officialTableName;
+  final int? officialSeatNumber;
+  final bool isCheckedIn;
+  final bool isWalkIn;
+  final String changeKind;
+
+  @override
+  List<Object?> get props => [
+        placeId,
+        arrivalId,
+        displayName,
+        plannedTableId,
+        plannedTableName,
+        officialTableId,
+        officialTableName,
+        changeKind,
+      ];
+}
+
+final class OpsSeatingComparison extends Equatable {
+  const OpsSeatingComparison({
+    required this.weddingId,
+    this.baseline,
+    required this.summary,
+    required this.tables,
+    required this.guests,
+  });
+
+  factory OpsSeatingComparison.fromJson(Map<String, dynamic> json) {
+    final rawBaseline = json['baseline'];
+    final rawSummary = json['summary'] is Map<String, dynamic>
+        ? json['summary'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final rawTables = json['tables'] is List
+        ? json['tables'] as List<dynamic>
+        : const <dynamic>[];
+    final rawGuests = json['guests'] is List
+        ? json['guests'] as List<dynamic>
+        : const <dynamic>[];
+    return OpsSeatingComparison(
+      weddingId: (json['weddingId'] ?? '').toString(),
+      baseline: rawBaseline is Map<String, dynamic>
+          ? OpsSeatingBaselineMeta.fromJson(rawBaseline)
+          : null,
+      summary: OpsSeatingComparisonSummary.fromJson(rawSummary),
+      tables: rawTables
+          .whereType<Map<String, dynamic>>()
+          .map(OpsSeatingTableComparison.fromJson)
+          .toList(),
+      guests: rawGuests
+          .whereType<Map<String, dynamic>>()
+          .map(OpsSeatingGuestComparison.fromJson)
+          .toList(),
+    );
+  }
+
+  final String weddingId;
+  final OpsSeatingBaselineMeta? baseline;
+  final OpsSeatingComparisonSummary summary;
+  final List<OpsSeatingTableComparison> tables;
+  final List<OpsSeatingGuestComparison> guests;
+
+  @override
+  List<Object?> get props => [weddingId, baseline, summary, tables, guests];
+}
+
+final class OpsSeatingBaselineSnapshot extends Equatable {
+  const OpsSeatingBaselineSnapshot({
+    required this.meta,
+    required this.tables,
+    this.brideTablesPerRow = 2,
+    this.groomTablesPerRow = 2,
+    this.receptionMode,
+  });
+
+  factory OpsSeatingBaselineSnapshot.fromJson(Map<String, dynamic> json) {
+    final rawMeta = json['meta'] is Map<String, dynamic>
+        ? json['meta'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final snapshot = json['snapshot'] is Map<String, dynamic>
+        ? json['snapshot'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final rawTables = snapshot['tables'] is List
+        ? snapshot['tables'] as List<dynamic>
+        : const <dynamic>[];
+    final rawAssignments = snapshot['assignments'] is List
+        ? snapshot['assignments'] as List<dynamic>
+        : const <dynamic>[];
+    final canvasLayout = snapshot['canvasLayout'] is Map<String, dynamic>
+        ? snapshot['canvasLayout'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final layoutTables = canvasLayout['tables'] is Map<String, dynamic>
+        ? canvasLayout['tables'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+
+    final seatsByTable = <String, List<OpsSeatedGuest>>{};
+    for (final item in rawAssignments.whereType<Map<String, dynamic>>()) {
+      final tableId = (item['tableId'] ?? '').toString();
+      if (tableId.isEmpty) continue;
+      final seatNum = (item['seatNumber'] as num?)?.toInt();
+      final placeId = (item['placeId'] ?? '').toString();
+      final guestId = (item['guestId'] ?? '').toString();
+      final displayName = (item['displayName'] ?? 'Khách').toString();
+      (seatsByTable[tableId] ??= <OpsSeatedGuest>[]).add(
+        OpsSeatedGuest(
+          placeId: placeId,
+          guestId: guestId,
+          seatNumber: seatNum ?? 1,
+          name: displayName,
+          checkedIn: false,
+          isWalkIn: false,
+          isDeclined: false,
+        ),
+      );
+    }
+
+    final parsedTables = rawTables.whereType<Map<String, dynamic>>().map((t) {
+      final id = (t['id'] ?? '').toString();
+      final point = layoutTables[id] is Map<String, dynamic>
+          ? layoutTables[id] as Map<String, dynamic>
+          : const <String, dynamic>{};
+      final guests = seatsByTable[id] ?? const <OpsSeatedGuest>[];
+      return OpsSeatingTable(
+        id: id,
+        name: (t['name'] ?? '').toString(),
+        capacity: (t['capacity'] as num?)?.toInt() ?? 10,
+        side: (point['side'] ?? t['side'])?.toString(),
+        groupLabel: t['group']?.toString(),
+        row: (t['row'] as num?)?.toInt(),
+        column: (t['column'] as num?)?.toInt(),
+        shape: (point['shape'] ?? 'round').toString(),
+        x: (point['x'] as num?)?.toDouble(),
+        y: (point['y'] as num?)?.toDouble(),
+        isReserve: t['isReserve'] == true,
+        isOpen: t['reserveOpenedAt'] != null || t['isReserve'] != true,
+        isExtraEmergency: t['isExtraEmergency'] == true,
+        assignedCount: guests.length,
+        arrivedCount: 0,
+        guests: guests,
+      );
+    }).toList();
+
+    return OpsSeatingBaselineSnapshot(
+      meta: OpsSeatingBaselineMeta.fromJson(rawMeta),
+      tables: parsedTables,
+      brideTablesPerRow: (snapshot['brideTablesPerRow'] as num?)?.toInt() ?? 2,
+      groomTablesPerRow: (snapshot['groomTablesPerRow'] as num?)?.toInt() ?? 2,
+      receptionMode: canvasLayout['receptionMode']?.toString(),
+    );
+  }
+
+  final OpsSeatingBaselineMeta meta;
+  final List<OpsSeatingTable> tables;
+  final int brideTablesPerRow;
+  final int groomTablesPerRow;
+  final String? receptionMode;
+
+  @override
+  List<Object?> get props => [
+        meta,
+        tables,
+        brideTablesPerRow,
+        groomTablesPerRow,
+        receptionMode,
+      ];
+}
+
 final class OpsSeatingPlan extends Equatable {
   const OpsSeatingPlan({
     required this.version,
@@ -810,6 +1183,7 @@ final class OpsSeatingPlan extends Equatable {
     this.canvasStage,
     this.canvasObjects = const [],
     this.receptionMode,
+    this.baseline,
     this.isOfflineFallback = false,
     this.cachedAt,
   });
@@ -1035,6 +1409,11 @@ final class OpsSeatingPlan extends Equatable {
         .toList();
     final receptionMode = canvasLayout['receptionMode'] as String?;
 
+    final rawBaseline = json['baseline'];
+    final baseline = rawBaseline is Map<String, dynamic>
+        ? OpsSeatingBaselineMeta.fromJson(rawBaseline)
+        : null;
+
     return OpsSeatingPlan(
       version: version,
       tables: tables,
@@ -1051,6 +1430,7 @@ final class OpsSeatingPlan extends Equatable {
       canvasStage: canvasStage,
       canvasObjects: canvasObjects,
       receptionMode: receptionMode,
+      baseline: baseline,
       isOfflineFallback: isOfflineFallback,
       cachedAt: cachedAt,
     );
@@ -1094,8 +1474,11 @@ final class OpsSeatingPlan extends Equatable {
   final OpsCanvasPoint? canvasStage;
   final List<OpsCanvasObject> canvasObjects;
   final String? receptionMode;
+  final OpsSeatingBaselineMeta? baseline;
   final bool isOfflineFallback;
   final DateTime? cachedAt;
+
+  bool get hasBaseline => baseline != null;
 
   int get arrivedCount => places.isNotEmpty
       ? places.where((p) => p.isCheckedIn).length

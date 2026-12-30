@@ -241,6 +241,42 @@ class _FastGateResultSheetBody extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (result.places.any((p) => p.movedFromPlannedTable))
+                      Container(
+                        key: const Key('fast-gate-table-moved-pill'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.compare_arrows_rounded,
+                              size: 14,
+                              color: Color(0xFF1D4ED8),
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                'Đổi từ ${result.places.where((p) => p.movedFromPlannedTable).map((p) => '${p.plannedTable} → ${p.tableName}').toSet().join(', ')}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF1D4ED8),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
                 if (result.places.isNotEmpty) ...[

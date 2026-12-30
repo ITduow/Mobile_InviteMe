@@ -20,6 +20,7 @@ class CheckInTablesTab extends StatelessWidget {
     this.onOpenStudio,
     this.onAutoArrange,
     this.onTogglePublish,
+    this.onOpenComparison,
   });
 
   final OpsSeatingPlan plan;
@@ -33,6 +34,7 @@ class CheckInTablesTab extends StatelessWidget {
   final VoidCallback? onOpenStudio;
   final VoidCallback? onAutoArrange;
   final VoidCallback? onTogglePublish;
+  final VoidCallback? onOpenComparison;
 
   @override
   Widget build(BuildContext context) {
@@ -99,17 +101,58 @@ class CheckInTablesTab extends StatelessWidget {
             ),
           ],
         ),
-        if (canEditSeating &&
-            (onCreateTable != null ||
-                onOpenStudio != null ||
-                onAutoArrange != null ||
-                onTogglePublish != null)) ...[
+        if (onOpenComparison != null ||
+            (canEditSeating &&
+                (onCreateTable != null ||
+                    onOpenStudio != null ||
+                    onAutoArrange != null ||
+                    onTogglePublish != null))) ...[
           const SizedBox(height: 10),
           Wrap(
             spacing: 6,
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (onOpenComparison != null)
+                OutlinedButton.icon(
+                  key: const Key('tables-open-comparison-btn'),
+                  onPressed: busy ? null : onOpenComparison,
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: plan.hasBaseline
+                        ? const Color(0xFFEFF6FF)
+                        : CheckInHubPalette.white,
+                    foregroundColor: plan.hasBaseline
+                        ? const Color(0xFF1D4ED8)
+                        : CheckInHubPalette.gray700,
+                    side: BorderSide(
+                      color: plan.hasBaseline
+                          ? const Color(0xFFBFDBFE)
+                          : CheckInHubPalette.gray200,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                  icon: Icon(
+                    plan.hasBaseline
+                        ? Icons.compare_arrows_rounded
+                        : Icons.camera_alt_outlined,
+                    size: 14,
+                  ),
+                  label: Text(
+                    plan.hasBaseline ? 'So sánh Dự kiến' : 'Chốt mốc dự kiến',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               if (onOpenStudio != null)
                 FilledButton.icon(
                   onPressed: busy ? null : onOpenStudio,

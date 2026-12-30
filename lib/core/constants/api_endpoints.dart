@@ -168,6 +168,10 @@ abstract final class ApiEndpoints {
       '${_planningBase(weddingId, receptionId)}/reserve-tables/${Uri.encodeComponent(tableId)}/open';
   static String seatingPlan(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/seating-plan';
+  static String seatingBaseline(String weddingId, String? receptionId) =>
+      '${_planningBase(weddingId, receptionId)}/seating-plan/baseline';
+  static String seatingComparison(String weddingId, String? receptionId) =>
+      '${_planningBase(weddingId, receptionId)}/seating-plan/comparison';
   static String seatingArrangePreview(String weddingId, String? receptionId) =>
       '${_planningBase(weddingId, receptionId)}/seating-plan/arrange-preview';
   static String seatingArrangeApply(String weddingId, String? receptionId) =>
